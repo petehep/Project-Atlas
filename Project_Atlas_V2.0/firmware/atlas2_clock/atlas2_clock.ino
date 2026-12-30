@@ -250,9 +250,10 @@ void setup() {
       PANEL_RES_X, PANEL_RES_Y, PANEL_ROWS, PANEL_COLS);
   mxconfig.double_buff = true;   // match About Time (double buffering)
   mxconfig.clkphase = false;
-  mxconfig.i2sspeed = HUB75_I2S_CFG::HZ_20M;      // retry 20 MHz now the 5V/40A supply
-                                                  // is fitted (was "worse" only because of
-                                                  // the old undersized PSU)
+  mxconfig.i2sspeed = HUB75_I2S_CFG::HZ_15M;      // 16 MHz actual: quality/stability compromise.
+                                                  // 20M (22.8MHz) is too fast for the 4-panel chain
+                                                  // -> bottom panels shifted/smeared. 10M = stable
+                                                  // but more shimmer. See STATE.md §5.
   mxconfig.min_refresh_rate = 50;                 // allow trans=2 -> 6 effective colour bits
                                                   // @ ~83 Hz (matches the "perfect" 2-panel stage)
   mxconfig.driver = HUB75_I2S_CFG::FM6124;        // retry FM6124 register init (REG1/REG2) to
@@ -323,8 +324,11 @@ void loop() {
 
   // Debug: reprint the virtual->DMA mapping every 5 s (boot log is lost on
   // USB re-enumeration, so this lets us read it from a live terminal).
+  // Gate on Serial.availableForWrite/host presence: printing with no USB host
+  // attached blocks the CDC TX and stalls the loop (this was making streamed
+  // frame updates — e.g. the ticking seconds — stutter).
   static unsigned long lastMapPrint = 0;
-  if (gfx && (now - lastMapPrint > 5000)) {
+  if (Serial && gfx && (now - lastMapPrint > 5000)) {
     lastMapPrint = now;
     auto cTL = gfx->getCoords(0, 0);
     auto cTR = gfx->getCoords(DISP_W - 1, 0);

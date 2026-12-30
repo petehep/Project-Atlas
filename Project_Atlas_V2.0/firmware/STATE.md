@@ -30,7 +30,9 @@ First version had `idx*64` instead of `(3-idx)*64` → left/right halves reverse
 ## 3. Current config (setup()) — FINAL BRING-UP STATE (30/12)
 - makeDMAConfig(64, 32, PANEL_ROWS=2, PANEL_COLS=2) → chain_length=4
 - double_buff=true, clkphase=false
-- i2sspeed = **HZ_20M** (22.8 MHz actual; OK now the 5V/40A PSU is fitted)
+- i2sspeed = **HZ_15M** (16 MHz actual — FINAL. 22.8 MHz (HZ_20M) corrupts the
+  downstream panels: bottom half shifted/smeared. 10 MHz = stable but shimmer.
+  16 MHz = best stability/quality compromise.)
 - min_refresh_rate = 50 → trans=2 → ~6 effective colour bits @ ~83 Hz
 - driver = **FM6124** (REG1/REG2 init; slight ghosting improvement on 6124EJ chips)
 - gpio.d = 10 (wiring confirmed). E left unassigned.
@@ -65,15 +67,15 @@ Stage history: 1 panel = clean, 2 panels = "perfect", 4 panels = shimmer.
 `[STAT]` for 4 panels @10M: depth=8, trans=3 (~5 effective bits), refresh=71 Hz
 (About Time @1 panel: 7 bits, ~68 Hz — so schedule alone is not the cause).
 
-### Status 30/12 evening — LARGELY RESOLVED, minor shimmer parked
-- 5V/40A PSU fitted (star wiring) → white screen now PERFECT; shimmer much reduced.
-- 20 MHz + min_refresh 50 + FM6124 init → "a lot better".
-- Residual: pixels ADJACENT to lit pixels still shimmer slightly (ghosting/
-  pre-charge flavour). Parked as cosmetic; end-to-end display verified correct.
-- Remaining hardware leads if revisited: thick short GND between ESP32 GND and
-  PSU GND; 470-1000µF at each panel power input; 3.3V→5V level-shifted HUB75
-  interface (74HCT245 board) — panel 74HC245s are at the edge of accepting the
-  ESP32's 3.3V signals.
+### Status 30/12 evening — RESOLVED at 16 MHz (final)
+- 5V/40A PSU fitted (star wiring) → white screen PERFECT; shimmer much reduced.
+- HZ_15M (16 MHz) + min_refresh 50 + FM6124 init = **most stable display yet**
+  (owner confirmed). 22.8 MHz was too fast for the 4-panel chain → downstream
+  (bottom) panels shifted/smeared. 10 MHz was stable but shimmered more.
+- Very occasional glitch remains — suspected mains switching noise. Mitigation:
+  1000µF low-ESR electrolytic + 100nF ceramic AT EACH PANEL's power input
+  (star wiring makes this easy), plus a thick short GND from ESP32 GND to PSU
+  GND. Optionally 5.0-5.1V trim check at a panel under full white.
 
 ### Secondary hypotheses (if power checks out)
 - Inter-panel cable quality (hand-wired): try short IDC ribbons.
