@@ -5,6 +5,15 @@
 > Read every section before touching anything. Read the user's actual files before changing anything.
 > **Previous handover:** `ATLAS_PROJECT_HANDOVER_Sun_26_July.md` (earlier today — now superseded by this document)
 > **System Version:** v1.6.0 — fully working on Mac and ready for Windows deployment
+>
+> **⚠️ RELOCATION NOTICE — December 2026.** The project was **copied (not moved)**
+> to the `SSD_NAS` network share so development can continue from a Linux PC.
+> - **macOS:** `/Volumes/SSD_NAS/Projects/project_atlas/`
+> - **Linux:** `/mnt/ssd_nas/Projects/project_atlas/` (same `SSD_NAS` share)
+>
+> The old Mac path `~/project_atlas/` (i.e. `/Users/petehep/project_atlas/`) is now a
+> **backup copy only**. Any `~/project_atlas` reference elsewhere in this historical
+> dossier should now be read as the NAS path above.
 
 ---
 
@@ -13,10 +22,11 @@
 These are the most important things that changed during Session 2. Read these first.
 
 ### 1. Project Location Changed (IMPORTANT)
-The project was moved from `~/Documents/project_atlas/` to `~/project_atlas/`.
-**Do not reference the old Documents path anywhere.** The new canonical location is:
+(Session 2, July 2026) the project was moved from `~/Documents/project_atlas/` to
+`~/project_atlas/`. **Since December 2026 the canonical location is the `SSD_NAS`
+share — see the relocation notice at the top of this document:**
 ```
-/Users/petehep/project_atlas/
+/Volumes/SSD_NAS/Projects/project_atlas/
 ```
 
 ### 2. iCloud Was Destroying the PySide6 Install — Now Fixed
@@ -62,15 +72,18 @@ It syncs with the local PC clock for real-time accuracy and guides pilots throug
 
 ## 2. Current Project Location & Structure
 
-### CANONICAL LOCATION (Updated Session 2)
+### CANONICAL LOCATION (Updated December 2026)
 ```
-/Users/petehep/project_atlas/
+/Volumes/SSD_NAS/Projects/project_atlas/
 ```
-**NOT** `~/Documents/project_atlas/` — that location no longer exists. The project was moved to the home folder to prevent iCloud interference.
+(macOS — SMB share `SSD_NAS`; Linux dev PC: `/mnt/ssd_nas/Projects/project_atlas/`).
+
+**NOT** `~/project_atlas/` or `~/Documents/project_atlas/` — those are historical/backup
+locations. The project now lives on the network share so a Linux PC can work on it too.
 
 ### Full Directory Structure
 ```
-~/project_atlas/
+/Volumes/SSD_NAS/Projects/project_atlas/
 ├── .git/                           ← Git repository (active, many commits)
 ├── .gitignore                      ← Includes .venv/ — correct, do not remove
 ├── .venv/                          ← Python virtual environment (rebuilt fresh at new location)
@@ -111,7 +124,7 @@ It syncs with the local PC clock for real-time accuracy and guides pilots throug
 
 ### How to Launch on Mac
 ```bash
-cd ~/project_atlas
+cd /Volumes/SSD_NAS/Projects/project_atlas
 ./run_atlas.sh
 ```
 
@@ -225,7 +238,7 @@ SQLite at `data/atlas.db`
 | Username | `petehep` |
 | macOS | 15.5 Sequoia |
 | Python | 3.12 |
-| Virtual env | `~/project_atlas/.venv/` |
+| Virtual env | `/Volumes/SSD_NAS/Projects/project_atlas/.venv/` |
 | Key dependency | PySide6 6.11.1 |
 | Git | Active, many commits, `.venv/` correctly in `.gitignore` |
 
@@ -270,7 +283,7 @@ exit_btn = QPushButton("EXIT TO DESKTOP")
 
 ## 6. Mac Launcher — `run_atlas.sh`
 
-Current content of `~/project_atlas/run_atlas.sh` (updated Session 2, all band-aids removed):
+Current content of `run_atlas.sh` at the project root (updated Session 2, all band-aids removed):
 
 ```bash
 #!/bin/bash
@@ -437,7 +450,7 @@ All documents follow the `ATLAS-XXX-001` naming convention. The authoritative se
 
 ### Launch on Mac
 ```bash
-cd ~/project_atlas && ./run_atlas.sh
+cd /Volumes/SSD_NAS/Projects/project_atlas && ./run_atlas.sh
 ```
 
 ### Launch on Windows
@@ -445,7 +458,7 @@ Double-click `C:\project_atlas\windows\run_atlas.bat`
 
 ### If Atlas Won't Start on Mac
 ```bash
-cd ~/project_atlas
+cd /Volumes/SSD_NAS/Projects/project_atlas
 deactivate && rm -rf .venv
 python3 -m venv .venv
 source .venv/bin/activate
@@ -456,9 +469,10 @@ pip install -r requirements.txt
 ### Key File Locations
 | What | Where |
 |---|---|
-| Project root (Mac) | `~/project_atlas/` |
+| Project root (Mac) | `/Volumes/SSD_NAS/Projects/project_atlas/` |
+| Project root (Linux dev) | `/mnt/ssd_nas/Projects/project_atlas/` |
 | Project root (Windows) | `C:\project_atlas\` |
-| Mac launcher | `~/project_atlas/run_atlas.sh` |
+| Mac launcher | `/Volumes/SSD_NAS/Projects/project_atlas/run_atlas.sh` |
 | Windows launcher | `C:\project_atlas\windows\run_atlas.bat` |
 | Entry point | `src/main.py` |
 | Engine | `src/core/engine.py` |

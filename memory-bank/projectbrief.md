@@ -5,7 +5,7 @@
 - **Product name:** Master Flightline Clock
 - **Owner / Author:** Peter ("petehep") Lochhead Hepburn — Adelaide, South Australia
 - **Repository:** `petehep/project_atlas` (GitHub)
-- **Canonical local path:** `/Users/petehep/project_atlas/` (moved out of `~/Documents/` July 2026)
+- **Canonical location:** `/Volumes/SSD_NAS/Projects/project_atlas/` on macOS (network share `SSD_NAS`, host `linix-1`); mounted as `/mnt/ssd_nas/Projects/project_atlas/` on the Linux dev PC. (A backup copy is retained at `~/project_atlas/` on the Mac — not canonical.)
 
 ## What it is
 ATLAS is a mission-critical timing and display system for **competitive F3K model
@@ -40,10 +40,12 @@ It presents a **6-row display** that walks pilots through each heat:
 
 ## Deployment context
 - Standalone "appliance" at a flying field, visible to pilots at distance.
-- **Development & test machine:** Apple **Mac Mini M4** (macOS), user `petehep`.
-  All code is written and tested here.
+- **Development machine (current):** a **Linux PC** (VS Code + Cline) working on
+  the project via the `SSD_NAS` network share.
+- **Original development/test machine:** Apple **Mac Mini M4** (macOS), user
+  `petehep` — now a secondary machine; its `~/project_atlas/` is a backup copy.
 - **Production / execution machine:** a **Windows PC** — the software is built
-  and tested on the Mac, but will be **installed and run on Windows** in the field.
+  and tested on the dev machine, but will be **installed and run on Windows** in the field.
 - **Target deployment hardware:** Windows PC (Intel NUC) driving physical LED
   panels via HDMI → NovaStar TB40 → HUB75 (P10 panels).
 - Currently a software **simulator** renders the LED matrix on screen; physical

@@ -5,6 +5,9 @@
 - **State:** Fully working Mac prototype; Windows launchers present. Software
   LED simulator + LCD/HDMI output all functional. Physical LED hardware not yet
   integrated.
+- **Location (Dec 2026):** moved to the `SSD_NAS` network share —
+  `/Volumes/SSD_NAS/Projects/project_atlas` (macOS) / `/mnt/ssd_nas/Projects/project_atlas`
+  (Linux). Dev continues on a Linux PC; the Mac's `~/project_atlas/` is now a backup.
 - **Git:** `main` is **pushed and up to date with `origin/main`** (HEAD `8496cca`,
   repo `petehep/Project-Atlas`). History was rewritten to purge large binaries.
 - **Tooling:** `gh` CLI v2.103.3 installed at `~/.local/bin/gh` (not yet authenticated).

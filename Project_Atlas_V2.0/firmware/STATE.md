@@ -1,0 +1,115 @@
+# Project Atlas V2.0 — Firmware State (updated 30/12)
+
+## 1. What works
+- **Hardware**: ESP32-S3 Dev Module + 4× 64×32 HUB75 P3/P4 panels (FM6124-family
+  "6124EJ" driver chips, 2× 74HC245 buffers per panel, 1/16 scan).
+- **Chain** (front view): ESP32 → **TR → BR → BL → TL** (daisy via JOUT→JIN).
+- **Wiring** (ESP32 GPIO ↔ HUB75): R1=4, G1=5, B1=6, GND=4/16, R2=7, G2=15,
+  B2=16, E=9 (unused), A=18, B=8, C=3, D=10, CLK=41, LAT=40, OE=2.
+  ⚠ CLK and LAT were wired swapped at the ESP32 until 30/12 — that was the
+  original root cause of "all panels show the same image".
+- **Firmware**: `atlas2_clock.ino` — solid colours, chain-shift, text, and the
+  custom 2×2 virtual mapping all verified working.
+- **Library**: ESP32_HUB75_LED_MATRIX_PANEL_DMA_Display v3.1.3
+  (Arduino/libraries). Board FQBN: `esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,CDCOnBoot=cdc`.
+
+## 2. Custom virtual mapping (important — do not lose this)
+The library's built-in CHAIN_* types do NOT match this cabling. Custom policy in
+the sketch (`Atlas2x2Mapping`, ScanPolicyTraits<1,1> with `CHAIN_NONE`):
+
+```
+col = virt_x / 64;  row = virt_y / 32;
+idx = (col == 1) ? row : (3 - row);   // physical chain index: TR=0, BR=1, BL=2, TL=3
+off = (3 - idx) * 64;                 // a panel at chain idx displays the LAST 64 px
+                                      // shifted through it = DMA px (3-idx)*64..+63
+dma  = (off + (virt_x % 64), virt_y % 32)
+```
+Verified `[MAP]`: TL(0,0)->(0,0), TR(127,0)->(255,0), BL(0,63)->(64,31), BR(127,63)->(191,31).
+First version had `idx*64` instead of `(3-idx)*64` → left/right halves reversed.
+
+## 3. Current config (setup()) — FINAL BRING-UP STATE (30/12)
+- makeDMAConfig(64, 32, PANEL_ROWS=2, PANEL_COLS=2) → chain_length=4
+- double_buff=true, clkphase=false
+- i2sspeed = **HZ_20M** (22.8 MHz actual; OK now the 5V/40A PSU is fitted)
+- min_refresh_rate = 50 → trans=2 → ~6 effective colour bits @ ~83 Hz
+- driver = **FM6124** (REG1/REG2 init; slight ghosting improvement on 6124EJ chips)
+- gpio.d = 10 (wiring confirmed). E left unassigned.
+- setBrightness8(128), setLatBlanking(8)
+- WiFi AP enabled (`ATLAS2-CLOCK` / `flightline`, TCP 4001)
+- NO_SIGNAL_MS = 30000 (testing; set 3000 for production console streaming)
+- loop() also accepts JSON frames over USB serial (same protocol as TCP) —
+  handy for injecting test frames without WiFi.
+
+## 4. Self-test sequence (runs at boot)
+1. Solids: RED, GREEN, BLUE, WHITE (2 s each) — pass.
+2. Mapping validation (6 s): YELLOW dot @TL, CYAN @TR, MAGENTA @BL, ORANGE @BR
+   + green "ATLAS" (scale 2) straddling both seams — pass.
+3. Idle: cyan "--:--:--", red "NO SIGNAL", dim red band at bottom (intended).
+Serial debug in loop() every 5 s: `[MAP] ...` and `[STAT] clk= depth= trans= refresh=`.
+
+## 5. OPEN ISSUE — image shimmer ("pixels partially on/off")
+Symptom: whole display looks shaky, pixels flicker; content correct.
+Timeline of experiments:
+| Change | Result |
+|---|---|
+| Baseline: FM6124 driver init ON, 10M, WiFi ON | very shaky |
+| Removed FM6124 init (SHIFTREG) | a bit worse |
+| 8 MHz | just as bad |
+| WiFi disabled, 10M | a bit better, still noticeable |
+| 20 MHz | worse |
+| About Time firmware (known-good, chain=1, 10M, 68Hz/7bit) on these 4 panels | still very shaky |
+
+Stage history: 1 panel = clean, 2 panels = "perfect", 4 panels = shimmer.
+**Conclusion: firmware-independent; correlates with panel count.**
+
+`[STAT]` for 4 panels @10M: depth=8, trans=3 (~5 effective bits), refresh=71 Hz
+(About Time @1 panel: 7 bits, ~68 Hz — so schedule alone is not the cause).
+
+### Status 30/12 evening — LARGELY RESOLVED, minor shimmer parked
+- 5V/40A PSU fitted (star wiring) → white screen now PERFECT; shimmer much reduced.
+- 20 MHz + min_refresh 50 + FM6124 init → "a lot better".
+- Residual: pixels ADJACENT to lit pixels still shimmer slightly (ghosting/
+  pre-charge flavour). Parked as cosmetic; end-to-end display verified correct.
+- Remaining hardware leads if revisited: thick short GND between ESP32 GND and
+  PSU GND; 470-1000µF at each panel power input; 3.3V→5V level-shifted HUB75
+  interface (74HCT245 board) — panel 74HC245s are at the edge of accepting the
+  ESP32's 3.3V signals.
+
+### Secondary hypotheses (if power checks out)
+- Inter-panel cable quality (hand-wired): try short IDC ribbons.
+- 6124EJ register init variants (tried both ON/OFF — minor effect).
+
+## 6. Next steps / roadmap notes (owner input 30/12)
+- **Console connection**: PC joins AP `ATLAS2-CLOCK` (pw `flightline`) and
+  streams newline-delimited JSON frames to TCP `192.168.4.1:4001`.
+  Protocol in `PROTOCOL.md`. V1.0 console (`src/`) needs its host/port updated
+  to the ESP32 AP.
+- **TIME ACCURACY (owner requirement — important)**: the display shows whatever
+  `local_time` the console sends. Accuracy is owned by the HOST. Atlas V1 method
+  to be reused: GPS receiver (BU-353N5) → host PC clock updated every few
+  seconds (gpsd+chrony on Linux / NMEATime2 on Windows) → frames carry accurate
+  time. The ESP32 firmware intentionally needs no RTC/GPS of its own.
+- **iPhone app idea (owner, for later)**: investigate an iOS control app for
+  the screen (would talk to the same TCP:4001 JSON protocol — feasible).
+- **Production settings to revisit**: NO_SIGNAL_MS 30000→3000; possibly
+  BRIGHTNESS trim; WiFi coexistence tuning if shimmer returns.
+- **Shimmer follow-up leads** (if revisited): see §5 residual notes.
+
+## 7. Flashing procedure (board on USB)
+
+```
+arduino-cli compile --fqbn 'esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,CDCOnBoot=cdc' \
+  /media/nas/Projects/project_atlas/Project_Atlas_V2.0/firmware/atlas2_clock
+BUILD=$(ls -dt ~/.cache/arduino/sketches/*/ | head -1)   # check it contains atlas2_clock.ino.bin!
+PORT=$(ls /dev/ttyACM* | head -1)
+esptool (~/.arduino15/packages/esp32/tools/esptool_py/5.3.1/esptool) --chip esp32s3 --port $PORT \
+  --baud 921600 --before usb-reset --after watchdog-reset write-flash -z --flash-mode keep \
+  --flash-freq keep --flash-size keep 0x0 $BUILD/atlas2_clock.ino.bootloader.bin \
+  0x8000 $BUILD/atlas2_clock.ino.partitions.bin \
+  0xe000 ~/.arduino15/packages/esp32/hardware/esp32/3.3.12/tools/partitions/boot_app0.bin \
+  0x10000 $BUILD/atlas2_clock.ino.bin
+```
+- Serial: `stty -F /dev/ttyACM0 115200 raw -echo; cat /dev/ttyACM0` ([STAT]/[MAP] every 5 s;
+  boot log is lost on USB re-enumeration — rely on the periodic prints).
+- About Time reference build (single-panel word clock) lives in
+  ~/Arduino/About_Time_HW_Test (chain=1, d=10, clkphase=false, double_buff, latBlanking(8)).

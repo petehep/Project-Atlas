@@ -11,10 +11,18 @@
 | Config | SQLite `settings` table (authoritative); legacy JSON vestigial |
 | VCS | Git / GitHub (`petehep/Project-Atlas`) |
 
+## Project location (canonical — moved to NAS Dec 2026)
+- **macOS:** `/Volumes/SSD_NAS/Projects/project_atlas/` (SMB share `SSD_NAS` on `linix-1`)
+- **Linux dev PC:** `/mnt/ssd_nas/Projects/project_atlas/` (same share; see `handoff.md` at the share root)
+- The old Mac path `~/project_atlas/` is now a **backup copy only**. The code is
+  path-portable (`__file__`-relative), so no code changes were needed for the move.
+
 ## Development vs deployment environment — IMPORTANT
 - **Created & tested on:** Apple **Mac Mini M4** (macOS), user `petehep`.
+- **Developed on (current):** a **Linux PC** (VS Code + Cline) working on the
+  project through the `SSD_NAS` network share (see "Project location" above).
 - **Installed & executed on:** a **Windows PC** in the field.
-- Treat both as first-class: anything added on the Mac (dev) must also run on
+- Treat all as first-class: anything added on Linux/Mac (dev) must also run on
   Windows (production). Watch cross-platform concerns — absolute vs relative
   paths, path separators, line endings (CRLF vs LF), Qt platform plugins, and
   launcher scripts (`run_atlas.sh` vs `run_atlas.bat`/`.ps1`).
@@ -28,14 +36,20 @@
 - `requirements.txt` pins `PySide6==6.11.1` (abi3 wheels work across versions).
 - Windows wheels cached are `cp312` (3.12).
 
-## Rebuilding the macOS venv (if it breaks again)
+## Rebuilding the venv (if it breaks again)
+**macOS** (`uv` is installed at `~/.local/bin/uv`; it auto-downloads CPython):
 ```bash
-cd ~/project_atlas
+cd /Volumes/SSD_NAS/Projects/project_atlas
 rm -rf .venv
 uv venv .venv --python 3.13
 uv pip install --python .venv/bin/python -r requirements.txt
 ```
-(`uv` is installed at `~/.local/bin/uv`; it auto-downloads CPython as needed.)
+**Linux:**
+```bash
+cd /mnt/ssd_nas/Projects/project_atlas
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
 
 ## Dependencies (`requirements.txt`)
 - `PySide6`, `PySide6_Addons`, `PySide6_Essentials`, `shiboken6` == 6.11.1
@@ -51,42 +65,43 @@ uv pip install --python .venv/bin/python -r requirements.txt
   Offline wheel cache lives in `windows/windows_packages/`.
 - `src/main.py` forces **Fusion** style for cross-platform consistency.
 
-## Setting up on a second machine (dev Mac)
-VS Code **Settings Sync** transfers the editor config (settings, keybindings,
-extensions — including the Cline extension) between the owner's Macs. It does
-**NOT** transfer secrets, project files, or the venv.
+## Setting up on a second machine
+The project now lives on the **`SSD_NAS` network share**, so any machine that
+mounts the share works on the same copy — no per-machine clone is needed.
 
-**Carries over automatically:**
-- Cline extension + other VS Code extensions
-- VS Code settings / keybindings
+- **macOS:** mount `SSD_NAS` → `/Volumes/SSD_NAS/Projects/project_atlas`
+- **Linux:** mount `SSD_NAS` → `/mnt/ssd_nas/Projects/project_atlas`
+  (see `handoff.md` at the share root for the fstab/automount recipe)
 
-**Does NOT carry over — redo these on machine 2:**
-1. **Cline API key (DeepSeek)** — stored in the macOS Keychain (SecretStorage),
-   deliberately not synced. Open Cline and paste the key once.
-2. **Project files** — `~/project_atlas/` is not synced. Clone from GitHub:
-   ```bash
-   git clone https://github.com/petehep/Project-Atlas.git ~/project_atlas
-   ```
-3. **`.venv`** — gitignored + not synced. Rebuild with `uv`:
-   ```bash
-   cd ~/project_atlas
-   uv venv .venv --python 3.13
-   uv pip install --python .venv/bin/python -r requirements.txt
-   ```
-   (Install `uv` first if needed: `curl -LsSf https://astral.sh/uv/install.sh | sh`.)
-4. **`data/atlas.db`** — runtime data; a fresh DB is auto-created on first launch.
-5. **Desktop launcher `ATLAS.app`** — created manually on the Desktop (not in git);
-   recreate it, or just run `./run_atlas.sh`.
+To set up a fresh machine from scratch (or when the share is unavailable), clone
+from GitHub and rebuild the venv:
+```bash
+git clone https://github.com/petehep/Project-Atlas.git
+cd Project-Atlas
+# macOS
+uv venv .venv --python 3.13
+uv pip install --python .venv/bin/python -r requirements.txt
+# Linux
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+(Install `uv` first if needed: `curl -LsSf https://astral.sh/uv/install.sh | sh`.)
 
-The **memory bank** (`memory-bank/`) is committed to the repo, so it clones along
-with the code.
+**Per-machine, NOT on the share (redo on each machine):**
+1. **Cline API key (DeepSeek)** — macOS Keychain / Linux SecretStorage; paste once in Cline.
+2. **`.venv`** — gitignored + not on the share; rebuild per machine (paths are platform-specific).
+3. **`data/atlas.db`** — runtime data; a fresh DB is auto-created on first launch.
+4. **Desktop launcher `ATLAS.app`** — macOS-only, created manually; recreate it, or run `./run_atlas.sh`.
+
+The **memory bank** (`memory-bank/`) is committed to the repo, so it travels with
+the code.
 
 ## Environment constraints / gotchas
 1. **iCloud corrupts PySide6.** Do NOT keep the project (or `.venv`) under
    `~/Documents`, `~/Desktop`, or `~/Downloads`. iCloud creates conflicted
    `.dylib` copies (e.g. `libqcocoa 2.dylib`) and strips permissions, causing
    `qt.qpa.plugin: Could not find ... "cocoa"` / `Abort trap: 6`. The project was
-   moved to `~/project_atlas/` to escape iCloud. **Never move it back.**
+   moved to `~/project_atlas/` (July 2026) and then to the `SSD_NAS` share
+   (Dec 2026) to escape iCloud. **Never move it back under iCloud.**
 2. **venv symlinks are path-specific** — moving the project requires rebuilding
    `.venv` (`rm -rf .venv && python3 -m venv .venv && pip install -r requirements.txt`).
 3. `.venv/`, `__pycache__/`, `.DS_Store`, `.vscode/`, `*.log`, `*.db-journal`,
