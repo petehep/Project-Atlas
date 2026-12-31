@@ -60,6 +60,31 @@ class NetworkDisplayBackend:
             self.disconnect()
             return False
 
+    # -- protocol v2 (Phase B, ATLAS2-PLAN-002 §7) --------------------------
+    def send_command(self, obj):
+        """Send a protocol v2 command (fire-and-forget)."""
+        return self._send(obj)
+
+    def get_status(self, timeout=3.0):
+        """Send get_status and return the parsed status dict (or None)."""
+        if not self.connect():
+            return None
+        try:
+            self._sock.sendall(b'{"type":"get_status"}\n')
+            self._sock.settimeout(timeout)
+            data = b""
+            while b"\n" not in data:
+                chunk = self._sock.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+            self._sock.settimeout(1.0)
+            line = data.split(b"\n", 1)[0].strip()
+            return json.loads(line) if line else None
+        except (OSError, ValueError):
+            self.disconnect()
+            return None
+
     # -- display backend interface ------------------------------------------
     def update_model(self, model):
         """Serialise an AtlasDisplayModel into the ESP32 frame format."""
