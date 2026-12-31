@@ -38,3 +38,6 @@ Project_Atlas_V2.0/firmware/panel_photos/
 # FreeCAD lock/temp files
 *.lock
 *.bak
+
+# Full-flash ESP32 backup images (16 MB binaries — too large for git)
+Project_Atlas_V2.0/firmware/backup/*.bin

@@ -17,6 +17,10 @@
 #include <ArduinoJson.h>
 #include <ESP32-HUB75-VirtualMatrixPanel_T.hpp>
 #include "font3x5.h"
+#include "engine.h"       // Phase A: onboard heat state machine
+#include "timeservice.h"  // Phase A: GPS time
+#include "schedule.h"     // Phase A: heat schedule persistence
+#include <Preferences.h>
 
 // ---- Panel configuration -----------------------------------------------
 #define PANEL_RES_X 64   // pixels per panel (width)
@@ -60,6 +64,20 @@ struct Atlas2x2Mapping : ScanPolicyTraits<1, 1> {
 using VirtualDisplay = VirtualMatrixPanel_T<CHAIN_NONE, Atlas2x2Mapping>;  // TwoScan = 1/16-scan (confirmed)
 MatrixPanel_I2S_DMA *dma = nullptr;
 VirtualDisplay *gfx = nullptr;
+
+// ---- Phase A (onboard control — ATLAS2-PLAN-002) --------------------------
+#define GPS_RX_PIN 11      // GPS TX -> ESP32 GPIO11 (both free on the harness)
+#define GPS_TX_PIN 12      // GPS RX -> ESP32 GPIO12 (one-way parsing; optional)
+
+atlas::TimeService  ts;
+atlas::Schedule     sched;
+atlas::Engine       engine;
+atlas::EngineState  engState;
+Preferences         prefs;
+int32_t   tzOffsetSecs = 0;
+uint8_t   brightnessPct = 100;
+unsigned long lastTickMs = 0;
+bool       waitScreenShown = false;
 
 // ---- Colour helper ------------------------------------------------------
 // ---- Debug trace (enabled via serial commands dbg1/dbg0) ------------------
@@ -208,10 +226,102 @@ void startAP() {
   Serial.println(TCP_PORT);
 }
 
-void handleLine(const String& line) {
+// ---- Phase A: protocol v2 helpers (ATLAS2-PLAN-002 §6.5) ------------------
+atlas::Heat heatFromJson(JsonObjectConst o) {
+  atlas::Heat h;
+  h.id = o["id"] | 0;
+  strncpy(h.round,  o["round"]  | "--", sizeof(h.round) - 1);
+  strncpy(h.heat,   o["heat"]   | "--", sizeof(h.heat) - 1);
+  strncpy(h.group,  o["group"]  | "-",  sizeof(h.group) - 1);
+  strncpy(h.dir,    o["dir"]    | "-",  sizeof(h.dir) - 1);
+  h.track_open  = (int64_t)(o["track_open"]  | 0LL);
+  h.track_close = (int64_t)(o["track_close"] | 0LL);
+  h.heat_end    = (int64_t)(o["heat_end"]    | 0LL);
+  strncpy(h.status, o["status"] | "READY", sizeof(h.status) - 1);
+  h.status[sizeof(h.status) - 1] = 0;
+  return h;
+}
+
+void replyStatus(Print* out) {
+  if (!out) return;
+  JsonDocument doc;
+  doc["type"]       = "status";
+  doc["time"]       = ts.now();
+  doc["tz_offset"]  = tzOffsetSecs;
+  doc["fix"]        = ts.hasFix();
+  doc["brightness"] = brightnessPct;
+  JsonArray arr = doc["schedule"].to<JsonArray>();
+  sched.appendStatusJson(arr);
+  serializeJson(doc, *out);
+  out->println();
+}
+
+void cmdSetSchedule(JsonDocument& doc) {
+  sched.clear();
+  for (JsonObject o : doc["heats"].as<JsonArray>())
+    sched.add(heatFromJson(o));
+}
+void cmdAddHeat(JsonDocument& doc)    { sched.add(heatFromJson(doc.as<JsonObjectConst>())); }
+void cmdUpdateHeat(JsonDocument& doc) { sched.update(heatFromJson(doc.as<JsonObjectConst>())); }
+void cmdDeleteHeat(JsonDocument& doc) { sched.remove(doc["id"] | 0); }
+void cmdClearSchedule()               { sched.clear(); }
+void cmdCancelActive() {
+  atlas::Heat* hs = sched.data();
+  for (size_t i = 0; i < sched.count(); i++)
+    if (strcmp(hs[i].status, "ACTIVE") == 0) { sched.setStatus(hs[i].id, "CANCELLED"); return; }
+}
+void cmdBrightness(JsonDocument& doc) {
+  int v = doc["value"] | 100;
+  brightnessPct = constrain(v, 0, 100);
+  if (dma) dma->setBrightness8(constrain(map(brightnessPct, 0, 100, 0, 255), 0, 255));
+}
+void cmdTzOffset(JsonDocument& doc) {
+  tzOffsetSecs = doc["seconds"] | 0;
+  ts.setTzOffset(tzOffsetSecs);
+  prefs.putInt("tz", tzOffsetSecs);
+}
+void cmdSetTime(JsonDocument& doc) {
+  ts.setTime((int64_t)(doc["epoch"] | 0LL));
+}
+
+// ---- Phase A: onboard render ----------------------------------------------
+void renderOnboard() {
+  st.valid = true;
+  ts.localTimeHMS(st.localTime);
+  st.armed = engState.armed;
+  strncpy(st.roundNo, engState.round, sizeof(st.roundNo) - 1);
+  strncpy(st.heatNo,  engState.heat,  sizeof(st.heatNo) - 1);
+  strncpy(st.group,   engState.group, sizeof(st.group) - 1);
+  st.arrow = engState.arrow;
+  strncpy(st.label, engState.label, sizeof(st.label) - 1);
+  strncpy(st.timer, engState.timer, sizeof(st.timer) - 1);
+  st.timerColor = gfx->color565(engState.r, engState.g, engState.b);
+  render();
+}
+
+void renderWaitTime() {
+  gfx->fillScreen(0);
+  drawTextCentered3x5(0,  "--:--:--",        gfx->color565(0, 255, 255), 3);
+  drawTextCentered3x5(24, "WAITING FOR TIME", gfx->color565(255, 128, 0), 2);
+  gfx->flipDMABuffer();
+}
+
+void handleLine(const String& line, Print* out) {
   JsonDocument doc;
   if (deserializeJson(doc, line)) return;
   const char* type = doc["type"] | "";
+
+  // ---- Protocol v2 (onboard control) ----
+  if (strcmp(type, "get_status") == 0)     return replyStatus(out);
+  if (strcmp(type, "set_schedule") == 0)   return cmdSetSchedule(doc);
+  if (strcmp(type, "add_heat") == 0)       return cmdAddHeat(doc);
+  if (strcmp(type, "update_heat") == 0)    return cmdUpdateHeat(doc);
+  if (strcmp(type, "delete_heat") == 0)    return cmdDeleteHeat(doc);
+  if (strcmp(type, "clear_schedule") == 0) return cmdClearSchedule();
+  if (strcmp(type, "cancel_active") == 0)  return cmdCancelActive();
+  if (strcmp(type, "brightness") == 0)     return cmdBrightness(doc);
+  if (strcmp(type, "set_tz_offset") == 0)  return cmdTzOffset(doc);
+  if (strcmp(type, "set_time") == 0)       return cmdSetTime(doc);
 
   if (strcmp(type, "frame") == 0) {
     st.valid = true;
@@ -230,10 +340,6 @@ void handleLine(const String& line) {
     st.armed      = doc["armed"] | false;
     lastFrameMs   = millis();
     if (gfx) render();
-  }
-  else if (strcmp(type, "brightness") == 0) {
-    int v = doc["value"] | 100;
-    if (dma) dma->setBrightness8(constrain(map(v, 0, 100, 0, 255), 0, 255));
   }
   else if (strcmp(type, "clear") == 0) {
     st.valid = false;
@@ -266,13 +372,9 @@ void setup() {
                                                   // but more shimmer. See STATE.md §5.
   mxconfig.min_refresh_rate = 50;                 // allow trans=2 -> 6 effective colour bits
                                                   // @ ~83 Hz (matches the "perfect" 2-panel stage)
-  mxconfig.driver = HUB75_I2S_CFG::FM6124;        // retry FM6124 register init (REG1/REG2) to
-                                                  // kill the pre-charge ghosting on pixels
+  mxconfig.driver = HUB75_I2S_CFG::FM6124;        // FM6124 register init (REG1/REG2) to
+                                                  // reduce pre-charge ghosting on pixels
                                                   // adjacent to lit ones (6124EJ chips)
-  // No mxconfig.driver (default SHIFTREG) — matches the stable About Time
-  // build. Setting driver=FM6124 runs the FM6124 register init, whose
-  // chip-level brightness registers fight the library's own bitplane
-  // brightness dimming and cause shimmering / half-on pixels.
   mxconfig.gpio.d = 10;  // D = GPIO10 (HUB75 pin 12), same as About Time. Wiring confirmed 30/12.
 
   Serial.println("[INFO] HUB75 init...");
@@ -284,6 +386,16 @@ void setup() {
   dma->setBrightness8(BRIGHTNESS);
   dma->setLatBlanking(8);
   dma->clearScreen();
+
+  // ---- Phase A: GPS time + schedule storage ----
+  brightnessPct = (uint8_t)(BRIGHTNESS * 100 / 255);
+  ts.begin(GPS_RX_PIN, GPS_TX_PIN);
+  prefs.begin("atlas2", false);
+  tzOffsetSecs = prefs.getInt("tz", 0);
+  ts.setTzOffset(tzOffsetSecs);
+  if (!sched.begin()) Serial.println("[WARN] SPIFFS schedule init failed");
+  lastTickMs = millis();
+  Serial.printf("[TIME] waiting for GPS fix (or send set_time) — tz=%d\n", tzOffsetSecs);
 
   gfx = new VirtualDisplay(*dma, mxconfig);
   Serial.println("[OK] HUB75 ready (64x32, 2x2)");
@@ -332,11 +444,15 @@ void loop() {
                     dma->getCfg().getPixelColorDepthBits(),
                     dma->get_lsbMsbTransitionBit(),
                     dma->calculated_refresh_rate);
+      Serial.printf("[TIME] valid=%d fix=%d epoch=%lld tz=%d heats=%u brightness=%u\n",
+                    (int)ts.hasTime(), (int)ts.hasFix(), (long long)ts.now(),
+                    (int)tzOffsetSecs, (unsigned)sched.count(),
+                    (unsigned)brightnessPct);
       continue;
     }
     if (line == "dbg1") { dbgTrace = true; Serial.println("[DBG] trace on"); continue; }
     if (line == "dbg0") { dbgTrace = false; Serial.println("[DBG] trace off"); continue; }
-    handleLine(line);
+    handleLine(line, &Serial);
   }
 
   // Safe accept pattern (Arduino core 3.x): take the new client FIRST, then
@@ -354,7 +470,7 @@ void loop() {
     while (client.available()) {
       String line = client.readStringUntil('\n');
       line.trim();
-      if (line.length() > 0) handleLine(line);
+      if (line.length() > 0) handleLine(line, &client);
     }
   }
 
@@ -368,14 +484,27 @@ void loop() {
     server.begin();
   }
 
-  unsigned long now = millis();  // captured AFTER frame processing (see note at
-                                 // the top of loop()) so now >= lastFrameMs
-  if (gfx && st.valid && (now - lastFrameMs > NO_SIGNAL_MS)) {
-    st.valid = false;
-    if (dbgTrace && Serial) Serial.printf("[DBG] nosignal@%lu (age=%lu)\n",
-                                (unsigned long)millis(),
-                                (unsigned long)(millis() - lastFrameMs));
-    renderNoSignal();
+  // ---- Phase A: GPS feed + onboard engine tick + display precedence --------
+  // Precedence (ATLAS2-PLAN-002 §6.6): legacy v1 "frame" streams own the
+  // display while they keep arriving; otherwise the onboard engine renders
+  // (or the WAITING FOR TIME screen until the clock is valid).
+  ts.update();   // always feed the GPS parser
+
+  bool legacyActive = (millis() - lastFrameMs < NO_SIGNAL_MS);
+  if (!legacyActive) {
+    if (millis() - lastTickMs >= 1000) {
+      lastTickMs += 1000;
+      if (ts.hasTime()) {
+        engState = engine.tick(ts.now(), sched.data(), sched.count());
+        waitScreenShown = false;
+        renderOnboard();
+      } else if (!waitScreenShown) {
+        waitScreenShown = true;
+        renderWaitTime();
+      }
+    }
+  } else {
+    waitScreenShown = false;
   }
 
   delay(5);
