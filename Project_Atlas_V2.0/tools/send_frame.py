@@ -25,7 +25,7 @@ def main():
     host = sys.argv[1] if len(sys.argv) > 1 else "192.168.4.1"
     port = int(sys.argv[2]) if len(sys.argv) > 2 else 4001
 
-    sock = socket.create_connection((host, port), timeout=5.0)
+    sock = socket.create_connection((host, port), timeout=15.0)
     sock.settimeout(1.0)
     print(f"Connected to {host}:{port}")
 
