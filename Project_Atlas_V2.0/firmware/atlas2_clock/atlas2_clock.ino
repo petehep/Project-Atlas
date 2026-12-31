@@ -217,7 +217,7 @@ void handleLine(const String& line) {
 
   if (strcmp(type, "frame") == 0) {
     st.valid = true;
-    if (dbgTrace) Serial.printf("[DBG] frame@%lu\n", (unsigned long)millis());
+    if (dbgTrace && Serial) Serial.printf("[DBG] frame@%lu\n", (unsigned long)millis());
     strncpy(st.localTime, doc["local_time"] | "--:--:--", sizeof(st.localTime) - 1);
     strncpy(st.roundNo,  doc["round"]  | "--", sizeof(st.roundNo) - 1);
     strncpy(st.heatNo,   doc["heat"]   | "--", sizeof(st.heatNo) - 1);
@@ -239,10 +239,10 @@ void handleLine(const String& line) {
   }
   else if (strcmp(type, "clear") == 0) {
     st.valid = false;
-    if (dbgTrace) Serial.printf("[DBG] clear@%lu\n", (unsigned long)millis());
+    if (dbgTrace && Serial) Serial.printf("[DBG] clear@%lu\n", (unsigned long)millis());
     if (gfx) { gfx->fillScreen(0); gfx->flipDMABuffer(); }
   }
-  else if (dbgTrace) {
+  else if (dbgTrace && Serial) {
     Serial.printf("[DBG] unknown type '%s'@%lu\n", type, (unsigned long)millis());
   }
 }
@@ -349,7 +349,7 @@ void loop() {
   if (newClient) {
     if (client) client.stop();
     client = newClient;
-    if (dbgTrace) Serial.printf("[DBG] connect@%lu\n", (unsigned long)millis());
+    if (dbgTrace && Serial) Serial.printf("[DBG] connect@%lu\n", (unsigned long)millis());
   }
 
   if (client && client.connected()) {
@@ -374,7 +374,7 @@ void loop() {
                                  // the top of loop()) so now >= lastFrameMs
   if (gfx && st.valid && (now - lastFrameMs > NO_SIGNAL_MS)) {
     st.valid = false;
-    if (dbgTrace) Serial.printf("[DBG] nosignal@%lu (age=%lu)\n",
+    if (dbgTrace && Serial) Serial.printf("[DBG] nosignal@%lu (age=%lu)\n",
                                 (unsigned long)millis(),
                                 (unsigned long)(millis() - lastFrameMs));
     renderNoSignal();
