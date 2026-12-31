@@ -195,7 +195,11 @@ unsigned long lastFrameMs = 0;
 
 void startAP() {
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS);
+  WiFi.setSleep(false);               // disable modem sleep: with softAP it can
+                                      // wedge the TCP listener while the AP
+                                      // otherwise looks healthy (observed 30/12)
+  WiFi.softAP(AP_SSID, AP_PASS, 6);   // channel 6 — ch.1 was congested at the
+                                      // operator PC and caused association flaps
   Serial.print("[OK] AP: ");
   Serial.println(WiFi.softAPIP());
   server.begin();
@@ -296,16 +300,43 @@ void setup() {
 }
 
 void loop() {
+  unsigned long now = millis();
+
   // Diagnostic path: also accept JSON frames over USB serial (same protocol
-  // as the TCP console) so frames can be injected without WiFi.
+  // as the TCP console) so frames can be injected without WiFi. A bare "?"
+  // line dumps one [MAP]/[STAT] debug report (on-demand only — unattended
+  // serial printing can block the CDC TX and stall the loop, which used to
+  // wedge the TCP server).
   while (Serial.available()) {
     String line = Serial.readStringUntil('\n');
     line.trim();
-    if (line.length() > 0) handleLine(line);
+    if (line.length() == 0) continue;
+    if (line == "?") {
+      auto cTL = gfx->getCoords(0, 0);
+      auto cTR = gfx->getCoords(DISP_W - 1, 0);
+      auto cBL = gfx->getCoords(0, DISP_H - 1);
+      auto cBR = gfx->getCoords(DISP_W - 1, DISP_H - 1);
+      Serial.printf("[MAP] TL(0,0)->(%d,%d)  TR(%d,0)->(%d,%d)  BL(0,%d)->(%d,%d)  BR(%d,%d)->(%d,%d)\n",
+                    cTL.x, cTL.y, DISP_W - 1, cTR.x, cTR.y, DISP_H - 1, cBL.x, cBL.y,
+                    DISP_W - 1, DISP_H - 1, cBR.x, cBR.y);
+      Serial.printf("[STAT] clk=%u depth=%u trans=%d refresh=%dHz\n",
+                    (unsigned)dma->getCfg().i2sspeed,
+                    dma->getCfg().getPixelColorDepthBits(),
+                    dma->get_lsbMsbTransitionBit(),
+                    dma->calculated_refresh_rate);
+      continue;
+    }
+    handleLine(line);
   }
 
-  if (!client || !client.connected()) {
-    client = server.available();
+  // Safe accept pattern (Arduino core 3.x): take the new client FIRST, then
+  // retire the old one — stopping a client that shares the server PCB can
+  // otherwise kill the listen socket (observed 30/12: port 4001 stopped
+  // accepting after a handful of connections).
+  WiFiClient newClient = server.available();
+  if (newClient) {
+    if (client) client.stop();
+    client = newClient;
   }
 
   if (client && client.connected()) {
@@ -316,32 +347,19 @@ void loop() {
     }
   }
 
-  unsigned long now = millis();
+  // Listener watchdog: refresh the TCP listen socket periodically. The core's
+  // WiFiServer can wedge its listen PCB while everything else keeps working
+  // (ICMP/ARP fine, app loop fine) — a stop/begin cycle restores it.
+  static unsigned long lastSrvRefresh = 0;
+  if (now - lastSrvRefresh > 60000) {
+    lastSrvRefresh = now;
+    server.stop();
+    server.begin();
+  }
+
   if (gfx && st.valid && (now - lastFrameMs > NO_SIGNAL_MS)) {
     st.valid = false;
     renderNoSignal();
-  }
-
-  // Debug: reprint the virtual->DMA mapping every 5 s (boot log is lost on
-  // USB re-enumeration, so this lets us read it from a live terminal).
-  // Gate on Serial.availableForWrite/host presence: printing with no USB host
-  // attached blocks the CDC TX and stalls the loop (this was making streamed
-  // frame updates — e.g. the ticking seconds — stutter).
-  static unsigned long lastMapPrint = 0;
-  if (Serial && gfx && (now - lastMapPrint > 5000)) {
-    lastMapPrint = now;
-    auto cTL = gfx->getCoords(0, 0);
-    auto cTR = gfx->getCoords(DISP_W - 1, 0);
-    auto cBL = gfx->getCoords(0, DISP_H - 1);
-    auto cBR = gfx->getCoords(DISP_W - 1, DISP_H - 1);
-    Serial.printf("[MAP] TL(0,0)->(%d,%d)  TR(%d,0)->(%d,%d)  BL(0,%d)->(%d,%d)  BR(%d,%d)->(%d,%d)\n",
-                  cTL.x, cTL.y, DISP_W - 1, cTR.x, cTR.y, DISP_H - 1, cBL.x, cBL.y,
-                  DISP_W - 1, DISP_H - 1, cBR.x, cBR.y);
-    Serial.printf("[STAT] clk=%u depth=%u trans=%d refresh=%dHz\n",
-                  (unsigned)dma->getCfg().i2sspeed,
-                  dma->getCfg().getPixelColorDepthBits(),
-                  dma->get_lsbMsbTransitionBit(),
-                  dma->calculated_refresh_rate);
   }
 
   delay(5);
