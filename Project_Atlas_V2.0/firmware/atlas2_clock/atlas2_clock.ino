@@ -62,6 +62,9 @@ MatrixPanel_I2S_DMA *dma = nullptr;
 VirtualDisplay *gfx = nullptr;
 
 // ---- Colour helper ------------------------------------------------------
+// ---- Debug trace (enabled via serial commands dbg1/dbg0) ------------------
+bool dbgTrace = false;
+
 uint16_t hex565(const char* hex) {
   if (!hex || !*hex) return 0;
   if (*hex == '#') hex++;
@@ -214,6 +217,7 @@ void handleLine(const String& line) {
 
   if (strcmp(type, "frame") == 0) {
     st.valid = true;
+    if (dbgTrace) Serial.printf("[DBG] frame@%lu\n", (unsigned long)millis());
     strncpy(st.localTime, doc["local_time"] | "--:--:--", sizeof(st.localTime) - 1);
     strncpy(st.roundNo,  doc["round"]  | "--", sizeof(st.roundNo) - 1);
     strncpy(st.heatNo,   doc["heat"]   | "--", sizeof(st.heatNo) - 1);
@@ -235,7 +239,11 @@ void handleLine(const String& line) {
   }
   else if (strcmp(type, "clear") == 0) {
     st.valid = false;
+    if (dbgTrace) Serial.printf("[DBG] clear@%lu\n", (unsigned long)millis());
     if (gfx) { gfx->fillScreen(0); gfx->flipDMABuffer(); }
+  }
+  else if (dbgTrace) {
+    Serial.printf("[DBG] unknown type '%s'@%lu\n", type, (unsigned long)millis());
   }
 }
 
@@ -300,8 +308,10 @@ void setup() {
 }
 
 void loop() {
-  unsigned long now = millis();
-
+  // NOTE: no loop-top millis() capture — the NO_SIGNAL check below must use a
+  // timestamp taken AFTER frames are processed. Capturing before frame
+  // processing made `now < lastFrameMs`, whose unsigned subtraction wrapped to
+  // ~4.29e9 and fired the NO SIGNAL screen every single frame (fixed 31/12).
   // Diagnostic path: also accept JSON frames over USB serial (same protocol
   // as the TCP console) so frames can be injected without WiFi. A bare "?"
   // line dumps one [MAP]/[STAT] debug report (on-demand only — unattended
@@ -326,6 +336,8 @@ void loop() {
                     dma->calculated_refresh_rate);
       continue;
     }
+    if (line == "dbg1") { dbgTrace = true; Serial.println("[DBG] trace on"); continue; }
+    if (line == "dbg0") { dbgTrace = false; Serial.println("[DBG] trace off"); continue; }
     handleLine(line);
   }
 
@@ -337,6 +349,7 @@ void loop() {
   if (newClient) {
     if (client) client.stop();
     client = newClient;
+    if (dbgTrace) Serial.printf("[DBG] connect@%lu\n", (unsigned long)millis());
   }
 
   if (client && client.connected()) {
@@ -351,14 +364,19 @@ void loop() {
   // WiFiServer can wedge its listen PCB while everything else keeps working
   // (ICMP/ARP fine, app loop fine) — a stop/begin cycle restores it.
   static unsigned long lastSrvRefresh = 0;
-  if (now - lastSrvRefresh > 60000) {
-    lastSrvRefresh = now;
+  if (millis() - lastSrvRefresh > 60000) {
+    lastSrvRefresh = millis();
     server.stop();
     server.begin();
   }
 
+  unsigned long now = millis();  // captured AFTER frame processing (see note at
+                                 // the top of loop()) so now >= lastFrameMs
   if (gfx && st.valid && (now - lastFrameMs > NO_SIGNAL_MS)) {
     st.valid = false;
+    if (dbgTrace) Serial.printf("[DBG] nosignal@%lu (age=%lu)\n",
+                                (unsigned long)millis(),
+                                (unsigned long)(millis() - lastFrameMs));
     renderNoSignal();
   }
 

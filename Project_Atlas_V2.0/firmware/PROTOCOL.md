@@ -47,3 +47,11 @@ testing without WiFi.
 - **Time accuracy**: the firmware has no clock of its own; `local_time` comes
   from the console. Keep the V1.0 GPS discipline on the host (gpsd+chrony /
   NMEATime2) — see `STATE.md` §6.
+
+## USB serial debug commands (115200)
+| Line | Effect |
+|---|---|
+| `?` | one-off dump of `[MAP]` (virtual→DMA corners) + `[STAT]` (clk/depth/trans/refresh) |
+| `dbg1` | enable live trace: `[DBG] connect/frame/clear/nosignal` events |
+| `dbg0` | disable trace |
+| any JSON | same handling as TCP frames (test injection without WiFi) |
