@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Atlas Install
+Comment=Install the Project Atlas V2.0 operator console on this PC
+Exec=sh -c 'bash "$(dirname "$1")/install_atlas.sh"' sh %k
+Terminal=true
+Icon=system-software-install
+Categories=Utility;

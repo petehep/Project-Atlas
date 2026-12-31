@@ -97,6 +97,18 @@ Stage history: 1 panel = clean, 2 panels = "perfect", 4 panels = shimmer.
   BRIGHTNESS trim; WiFi coexistence tuning if shimmer returns.
 - **Shimmer follow-up leads** (if revisited): see §5 residual notes.
 
+## 8. Deployment (31/12)
+- **USB installer**: `installer/make_usb.sh <stick>` builds a stick; on the
+  new Linux/XFCE PC, double-click **Atlas Install** on the stick → installs
+  the console to `~/Project-Atlas-V2`, creates the venv, the desktop launcher,
+  and the ATLAS2-CLOCK WiFi profile (auto-connect, priority 100).
+- **Customer manual**: `docs/USER_MANUAL.md` (daily use, scheduling, LIVE,
+  time accuracy/GPS, troubleshooting, care).
+- `start_atlas.sh` is now path-portable (derives its own directory) so the
+  installed copy works from `~/Project-Atlas-V2`.
+- Layout (31/12): time scale-3 top, heat/label scale-2 middle, timer scale-4
+  bottom; status band removed.
+
 ## 7. Flashing procedure (board on USB)
 
 ```

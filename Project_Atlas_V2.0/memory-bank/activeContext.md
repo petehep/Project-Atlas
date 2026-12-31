@@ -26,13 +26,13 @@
   JSON frames over USB serial for testing.
 
 ## Next steps / open threads
-- [ ] Connect V1.0 console (`src/`) to the ESP32 AP (`ATLAS2-CLOCK` /
-      `flightline`, TCP `192.168.4.1:4001`) — update its host/port config.
+- [x] Console drives the display live over WiFi (1 Hz frames, clock ticking).
+- [x] USB-stick installer (`installer/`) + customer manual (`docs/USER_MANUAL.md`).
 - [ ] GPS time sync on the Linux operator PC (gpsd + chrony, BU-353N5) —
       **time accuracy is owned by the HOST** (frames carry `local_time`).
 - [ ] Field hardening + docs.
 - [ ] (Later, owner idea) iPhone control app — same TCP:4001 JSON protocol.
-- [ ] (If shimmer revisited) thick short ESP32↔PSU GND, 470-1000µF at each
+- [ ] (If shimmer revisited) thick short ESP32↔PSU GND, 1000µF+100nF at each
       panel input, 3.3V→5V level-shifted HUB75 interface (74HCT245 board).
 
 ## Known risks

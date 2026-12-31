@@ -13,6 +13,10 @@
 # =====================================================================
 set -u
 
+# Locate the project directory from this script's own path (portable: works
+# from the NAS share, a local copy, or the installed ~/Project-Atlas-V2).
+DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # 1) WiFi — join the ESP32 AP if not already on it
 if ! nmcli -t -f NAME con show --active | grep -q '^ATLAS2-CLOCK:'; then
     nmcli dev wifi connect ATLAS2-CLOCK password flightline || true
@@ -22,7 +26,7 @@ fi
 if pgrep -f 'src/main.py' > /dev/null 2>&1; then
     echo "Operator console already running."
 else
-    cd /media/nas/Projects/project_atlas/Project_Atlas_V2.0 || exit 1
+    cd "$DIR" || exit 1
     nohup ~/.venvs/atlas2/bin/python src/main.py > /tmp/atlas_console.log 2>&1 &
     echo "Operator console started."
 fi
