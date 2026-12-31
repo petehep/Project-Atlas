@@ -1,0 +1,64 @@
+Completed
+
+Everything's built, verified, committed, and pushed to GitHub (`c1f4164`). The bundle assembles cleanly — 384 KB, everything in place.
+
+## What you now have
+
+### 1. USB installer (as requested)
+
+__To make the stick__ (on this machine, stick plugged in):
+
+```bash
+cd /media/nas/Projects/project_atlas/Project_Atlas_V2.0
+bash installer/make_usb.sh /media/$USER/YOUR-STICK-NAME
+```
+
+__On the new Linux/XFCE machine:__
+
+1. Plug in the stick → browse to it in the file manager
+2. Double-click __"Atlas Install"__ (right-click → *Execute/Allow run* if the file manager asks)
+3. Enter your password once (for the system packages)
+4. Sit back — it installs the project to `~/Project-Atlas-V2`, builds the Python environment, puts the __Atlas Console__ icon on the desktop, and configures the WiFi so the PC connects to the display automatically
+5. Press Enter at "Installation complete" — done
+
+### 2. Customer user manual
+
+`Project_Atlas_V2.0/docs/USER_MANUAL.md` — written for the person buying the clock: what the system is, daily quick-start, setting up the day's heats, what the display shows and when, __the GPS time-accuracy explanation__, troubleshooting table (NO SIGNAL, OFFLINE, WiFi rejoin), and care of the system. It's included on the stick under `atlas2_project/docs/` too.
+
+### 3. Documentation + commit
+
+- `STATE.md` §8 (deployment), memory bank updated to __v0.6.0__
+- `start_atlas.sh` made path-portable (works from `~/Project-Atlas-V2` on the customer machine)
+- All pushed to GitHub
+
+One small heads-up for the stick test: I verified the bundle with a dry-run, but the installer itself (the apt/pip/venv part) can only be fully exercised on the new machine — when you first run it there, watch the terminal output and tell me if anything trips (e.g., a different package manager), and I'll adjust it on the spot
+
+
+
+
+Cline set up the usb and said --------------------------------------------
+
+Your USB stick is built and ready to go.
+
+## On the stick (`/media/petehep/USB STICK`)
+
+```javascript
+Atlas Install.desktop   ← double-click this on the new PC
+install_atlas.sh
+atlas2_project/         ← the full system (console, firmware, manual, docs)
+```
+
+__Eject it safely__ (right-click → Eject in the file manager, or pull it after the file-manager eject).
+
+## On the new Linux/XFCE machine
+
+1. Plug in the stick
+2. Browse to it → __double-click "Atlas Install"__
+3. If the file manager asks, choose __Execute__ (some setups need one right-click → *Allow run* first)
+4. Enter your password once when the terminal asks
+5. Wait for __"Installation complete!"__ → press Enter → double-click __Atlas Console__ on the desktop
+
+The installer handles everything: project to `~/Project-Atlas-V2`, Python environment, desktop launcher, and the automatic WiFi link to the display. The customer manual ends up at `~/Project-Atlas-V2/docs/USER_MANUAL.md` on that machine.
+
+When you try it on the new machine, let me know if anything trips and I'll adjust the installer immediately.
+

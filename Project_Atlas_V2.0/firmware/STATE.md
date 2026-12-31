@@ -97,6 +97,17 @@ Stage history: 1 panel = clean, 2 panels = "perfect", 4 panels = shimmer.
   BRIGHTNESS trim; WiFi coexistence tuning if shimmer returns.
 - **Shimmer follow-up leads** (if revisited): see §5 residual notes.
 
+## 9. Smart display upgrade (NEXT MAJOR WORK — planned 31/12)
+- **Plan:** `docs/ATLAS2-PLAN-002_SmartDisplay_Upgrade.md` — move the schedule
+  engine + clock INTO the ESP32 (GPS module on UART), so the display runs
+  standalone and the laptop/iPhone become thin command clients (protocol v2).
+- ESP32-S3 assessed as easily capable (see plan §3). Phases A–D with
+  checkpoints; Phase A = firmware (TimeService/Schedule/Engine/v2 protocol +
+  legacy passthrough), Phase B = console push-mode, Phase C = iPhone app,
+  Phase D = field test + docs.
+- Customer manual: `docs/USER_MANUAL.md` + PDF (`docs/USER_MANUAL.pdf`,
+  regenerated with `docs/make_pdf.sh`).
+
 ## 8. Deployment (31/12)
 - **USB installer**: `installer/make_usb.sh <stick>` builds a stick; on the
   new Linux/XFCE PC, double-click **Atlas Install** on the stick → installs
