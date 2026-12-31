@@ -127,37 +127,35 @@ void render() {
   uint16_t yellow = gfx->color565(255, 255, 0);
   uint16_t grey   = gfx->color565(128, 128, 128);
 
-  // Row 1: local time (cyan)
-  drawTextCentered3x5(0, st.localTime, cyan);
+  // Row 1: local time (cyan) — scale 3, 96 px wide, 15 tall
+  drawTextCentered3x5(0, st.localTime, cyan, 3);
 
   if (!st.valid) { gfx->flipDMABuffer(); return; }
 
   if (!st.armed) {
-    drawTextCentered3x5(13, "WAITING", grey);
+    // Idle: big WAITING in the middle of the lower area
+    drawTextCentered3x5(24, "WAITING", grey, 3);
   } else {
-    // Row 2: heat identity "RD1 HT3 GPA <-" (yellow)
+    // Row 2: heat identity "RD1 HT3 GPA <-" (yellow), scale 2
     char heat[24];
     snprintf(heat, sizeof(heat), "RD%s HT%s GP%s %c",
              st.roundNo, st.heatNo, st.group, st.arrow);
-    drawTextCentered3x5(7, heat, yellow);
+    drawTextCentered3x5(17, heat, yellow, 2);
 
-    // Row 3: phase label (phase colour)
-    drawTextCentered3x5(14, shortLabel(st.label), st.timerColor);
+    // Row 3: phase label (phase colour), scale 2
+    drawTextCentered3x5(29, shortLabel(st.label), st.timerColor, 2);
 
-    // Row 4: primary timer (phase colour, double size)
-    drawTextCentered3x5(21, st.timer, st.timerColor, 2);
+    // Row 4: primary timer (phase colour), scale 4 — 80 px wide, 20 tall
+    drawTextCentered3x5(41, st.timer, st.timerColor, 4);
   }
 
-  // Status band (bottom 2 rows)
-  gfx->fillRect(0, DISP_H - 2, DISP_W, 2, st.bandColor);
   gfx->flipDMABuffer();
 }
 
 void renderNoSignal() {
   gfx->fillScreen(0);
-  drawTextCentered3x5(0, "--:--:--", gfx->color565(0, 255, 255));
-  drawTextCentered3x5(13, "NO SIGNAL", gfx->color565(255, 0, 0));
-  gfx->fillRect(0, DISP_H - 2, DISP_W, 2, gfx->color565(80, 0, 0));
+  drawTextCentered3x5(0,  "--:--:--",  gfx->color565(0, 255, 255), 3);
+  drawTextCentered3x5(24, "NO SIGNAL", gfx->color565(255, 0, 0), 3);
   gfx->flipDMABuffer();
 }
 
