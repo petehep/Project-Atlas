@@ -214,6 +214,7 @@ void selfTest() {
 WiFiServer server(TCP_PORT);
 WiFiClient client;
 unsigned long lastFrameMs = 0;
+bool haveFrame = false;   // true once a legacy v1 frame has been received
 
 void startAP() {
   WiFi.mode(WIFI_AP);
@@ -289,6 +290,7 @@ void cmdBrightness(JsonDocument& doc) {
   int v = doc["value"] | 100;
   brightnessPct = constrain(v, 0, 100);
   if (dma) dma->setBrightness8(constrain(map(brightnessPct, 0, 100, 0, 255), 0, 255));
+  prefs.putUChar("bright", brightnessPct);   // survive power cycle
 }
 void cmdTzOffset(JsonDocument& doc) {
   tzOffsetSecs = doc["seconds"] | 0;
@@ -297,6 +299,7 @@ void cmdTzOffset(JsonDocument& doc) {
 }
 void cmdSetTime(JsonDocument& doc) {
   ts.setTime((int64_t)(doc["epoch"] | 0LL));
+  prefs.putLong64("last_epoch", ts.now());   // survive power cycle
 }
 
 // ---- Phase A: onboard render ----------------------------------------------
@@ -354,6 +357,7 @@ void handleLine(const String& line, Print* out) {
     st.bandColor  = hex565(doc["band_color"]  | "#333333");
     st.armed      = doc["armed"] | false;
     lastFrameMs   = millis();
+    haveFrame     = true;
     if (gfx) render();
   }
   else if (strcmp(type, "clear") == 0) {
@@ -402,6 +406,7 @@ button.danger{width:100%;background:#30363d;color:#f85149;border:1px solid #f851
 <button class="go" type="button" onclick="addHeat()">ADD HEAT</button>
 </form>
 <label>Brightness <span id="bval"></span><input type="range" id="bright" min="10" max="100" step="5"></label>
+<button class="go" type="button" onclick="setClock()">SET CLOCK FROM PHONE</button>
 <button class="danger" onclick="clearAll()">CLEAR SCHEDULE</button>
 <script>
 const $=id=>document.getElementById(id);
@@ -412,7 +417,7 @@ try{
 const s=await(await fetch('/api/status')).json();
 const t=s.time?new Date(s.time*1000):null;
 const hm=t?t.toTimeString().slice(0,8):'--:--:--';
-$('status').textContent='Clock '+hm+' · '+(s.fix?'GPS fix':'no GPS')+' · '+s.schedule.length+' heats · brightness '+s.brightness+'%';
+$('status').textContent='Clock '+hm+' · '+(s.fix?'GPS fix':(s.time?'manual clock':'no clock'))+' · '+s.schedule.length+' heats · brightness '+s.brightness+'%'+(s.time?'':' — tap SET CLOCK');
 $('bright').value=s.brightness;$('bval').textContent=s.brightness+'%';
 let html='<table><tr><th>Heat</th><th>Open</th><th>Close</th><th>Status</th><th></th></tr>';
 s.schedule.forEach(x=>{
@@ -429,6 +434,7 @@ track_open:epochOf($('to').value),track_close:epochOf($('tc').value),heat_end:ep
 function del(id){sendCmd({type:'delete_heat',id:id});}
 function clearAll(){if(confirm('Clear the whole schedule?'))sendCmd({type:'clear_schedule'});}
 $('bright').addEventListener('change',e=>sendCmd({type:'brightness',value:+e.target.value}));
+function setClock(){sendCmd({type:'set_time',epoch:Math.floor(Date.now()/1000)});}
 loadStatus();setInterval(loadStatus,5000);
 </script></body></html>)ATLAS";
 
@@ -491,11 +497,21 @@ void setup() {
   dma->clearScreen();
 
   // ---- Phase A: GPS time + schedule storage ----
-  brightnessPct = (uint8_t)(BRIGHTNESS * 100 / 255);
   ts.begin(GPS_RX_PIN, GPS_TX_PIN);
   prefs.begin("atlas2", false);
   tzOffsetSecs = prefs.getInt("tz", 0);
   ts.setTzOffset(tzOffsetSecs);
+  brightnessPct = prefs.getUChar("bright", 100);
+  dma->setBrightness8(constrain(map(brightnessPct, 0, 100, 0, 255), 0, 255));
+  // NVS clock seed: resume from the last-known epoch so a power blip does not
+  // leave the clock dead (GPS module not wired yet). Accuracy degrades with
+  // downtime — the phone's SET CLOCK button or a GPS fix corrects it.
+  int64_t seed = prefs.getLong64("last_epoch", 0);
+  if (seed > 0) {
+    ts.setTime(seed);
+    Serial.printf("[TIME] resumed from NVS seed %lld (fix via SET CLOCK / GPS)\n",
+                  (long long)seed);
+  }
   if (!sched.begin()) Serial.println("[WARN] SPIFFS schedule init failed");
   lastTickMs = millis();
   Serial.printf("[TIME] waiting for GPS fix (or send set_time) — tz=%d\n", tzOffsetSecs);
@@ -594,7 +610,15 @@ void loop() {
   ts.update();   // always feed the GPS parser
   web.handleClient();   // phone control page (Phase C)
 
-  bool legacyActive = (millis() - lastFrameMs < NO_SIGNAL_MS);
+  // Persist the epoch every 10 s while the clock is valid so a power cycle
+  // resumes with a near-correct time (SET CLOCK / GPS fix corrects drift).
+  static unsigned long lastSeedSaveMs = 0;
+  if (ts.hasTime() && millis() - lastSeedSaveMs >= 10000) {
+    lastSeedSaveMs = millis();
+    prefs.putLong64("last_epoch", ts.now());
+  }
+
+  bool legacyActive = haveFrame && (millis() - lastFrameMs < NO_SIGNAL_MS);
   if (!legacyActive) {
     if (millis() - lastTickMs >= 1000) {
       lastTickMs += 1000;

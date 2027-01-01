@@ -1,6 +1,12 @@
 # Active Context — ATLAS V2.0
 
-## Current status (updated 2026-12-30)
+## Current status (updated 2027-01-01)
+- **v0.7.1 (bugfix):** phone webapp heats stopped showing after a power cycle —
+  root cause: the ESP32 clock died at reboot (no GPS yet; `set_time` was
+  RAM-only) and the onboard engine gates rendering on a valid clock.
+  Fix: NVS clock seed (saved every 10 s while valid + on `set_time`), brightness
+  persisted, boot-time false "NO SIGNAL" removed, phone webapp gained a
+  **SET CLOCK FROM PHONE** button. Flashed + verified over USB serial.
 - **State:** HARDWARE BRING-UP COMPLETE. 4× 64×32 HUB75 panels (FM6124-family
   "6124EJ" drivers) chained TR→BR→BL→TL, ESP32-S3 driving, custom virtual
   mapping verified, end-to-end frame render verified (frames injected over USB

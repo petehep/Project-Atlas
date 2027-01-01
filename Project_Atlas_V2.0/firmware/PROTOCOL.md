@@ -48,6 +48,51 @@ testing without WiFi.
   from the console. Keep the V1.0 GPS discipline on the host (gpsd+chrony /
   NMEATime2) — see `STATE.md` §6.
 
+## Protocol v2 — onboard control (smart display, ATLAS2-PLAN-002)
+
+Newline-delimited JSON on **TCP 4001** and **USB serial** (115200). One command
+per line. Unknown types are ignored (never crash).
+
+| Command | Payload / example |
+|---|---|
+| `get_status` | `{"type":"get_status"}` → `{"type":"status","time":<epoch>,"tz_offset":<secs>,"fix":bool,"brightness":0-100,"schedule":[{...}]}` |
+| `set_schedule` | `{"type":"set_schedule","heats":[...]}` — replaces the whole list (statuses preserved by matching id) |
+| `add_heat` | `{"type":"add_heat","round":"1","heat":"3","group":"A","dir":"L","track_open":<epoch>,"track_close":<epoch>,"heat_end":<epoch>}` |
+| `update_heat` | same as `add_heat` + `"id":<n>` |
+| `delete_heat` | `{"type":"delete_heat","id":<n>}` |
+| `clear_schedule` | `{"type":"clear_schedule"}` |
+| `cancel_active` | `{"type":"cancel_active"}` (marks ACTIVE heat CANCELLED) |
+| `brightness` | `{"type":"brightness","value":0-100}` (persisted in NVS since 1/1/2027) |
+| `set_tz_offset` | `{"type":"set_tz_offset","seconds":3600}` (persisted) |
+| `set_time` | `{"type":"set_time","epoch":<n>}` — manual fallback when no GPS; persisted as the NVS clock seed (see below) |
+
+Heat object shape (v2):
+`{"id":1,"round":"1","heat":"3","group":"A","dir":"L","track_open":<epoch>,"track_close":<epoch>,"heat_end":<epoch>,"status":"READY"}`.
+
+Times are **epoch seconds**, interpreted against the ESP32's clock (the source
+of truth). Clients should read `get_status().time` on connect and offset their
+own epoch computations.
+
+### Clock persistence (1/1/2027)
+
+The board has no RTC, so after a power cycle the clock used to be dead until a
+GPS fix or a manual `set_time` — and the onboard engine refuses to run without
+a valid clock (added heats never appeared). Now:
+
+- While the clock is valid, the epoch is written to **NVS** (`last_epoch`) every
+  10 s, and immediately on `set_time`.
+- At boot the clock resumes from that seed. Accuracy degrades with downtime —
+  correct it with the phone webapp's **SET CLOCK FROM PHONE** button (or a GPS
+  fix once the BN-220 is wired).
+- `brightness` is also persisted across power cycles.
+
+### Phone webapp
+
+The ESP32 serves a control page on **port 80** (`http://192.168.4.1/` on the
+ATLAS2-CLOCK AP): heat list, add/delete, brightness, **SET CLOCK FROM PHONE**,
+and clear schedule. Endpoints: `GET /`, `GET /api/status`, `POST /api/cmd`
+(body = one JSON command, as above; replies with fresh status).
+
 ## USB serial debug commands (115200)
 | Line | Effect |
 |---|---|
