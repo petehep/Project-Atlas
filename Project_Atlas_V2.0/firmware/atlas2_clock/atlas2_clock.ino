@@ -21,6 +21,7 @@
 #include "timeservice.h"  // Phase A: GPS time
 #include "schedule.h"     // Phase A: heat schedule persistence
 #include <Preferences.h>
+#include <WebServer.h>
 
 // ---- Panel configuration -----------------------------------------------
 #define PANEL_RES_X 64   // pixels per panel (width)
@@ -78,6 +79,8 @@ int32_t   tzOffsetSecs = 0;
 uint8_t   brightnessPct = 100;
 unsigned long lastTickMs = 0;
 bool       waitScreenShown = false;
+
+WebServer web(80);   // Phone control page (Phase C, ATLAS2-PLAN-002 §8 Route A)
 
 // ---- Colour helper ------------------------------------------------------
 // ---- Debug trace (enabled via serial commands dbg1/dbg0) ------------------
@@ -224,6 +227,13 @@ void startAP() {
   server.begin();
   Serial.print("[OK] TCP listening on port ");
   Serial.println(TCP_PORT);
+
+  // Phase C: phone control page (served by the ESP32 itself — no hosting)
+  web.on("/",            HTTP_GET,  handleWebRoot);
+  web.on("/api/status",  HTTP_GET,  handleWebStatus);
+  web.on("/api/cmd",     HTTP_POST, handleWebCmd);
+  web.begin();
+  Serial.println("[OK] web control page on port 80");
 }
 
 // ---- Phase A: protocol v2 helpers (ATLAS2-PLAN-002 §6.5) ------------------
@@ -242,8 +252,7 @@ atlas::Heat heatFromJson(JsonObjectConst o) {
   return h;
 }
 
-void replyStatus(Print* out) {
-  if (!out) return;
+String statusJson() {
   JsonDocument doc;
   doc["type"]       = "status";
   doc["time"]       = ts.now();
@@ -252,8 +261,14 @@ void replyStatus(Print* out) {
   doc["brightness"] = brightnessPct;
   JsonArray arr = doc["schedule"].to<JsonArray>();
   sched.appendStatusJson(arr);
-  serializeJson(doc, *out);
-  out->println();
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
+void replyStatus(Print* out) {
+  if (!out) return;
+  out->println(statusJson());
 }
 
 void cmdSetSchedule(JsonDocument& doc) {
@@ -349,6 +364,94 @@ void handleLine(const String& line, Print* out) {
   else if (dbgTrace && Serial) {
     Serial.printf("[DBG] unknown type '%s'@%lu\n", type, (unsigned long)millis());
   }
+}
+
+// ---- Phase C: phone control page (served by the ESP32 — no hosting) --------
+const char WEB_PAGE[] PROGMEM = R"ATLAS(<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Atlas">
+<title>Atlas Control</title>
+<style>
+body{background:#0d1117;color:#e6edf3;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;padding:12px;-webkit-text-size-adjust:100%}
+h1{font-size:22px;margin:4px 0 2px}
+#status{color:#58a6ff;font-size:14px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid #30363d;padding:6px 4px;text-align:left}
+.del{background:#b91c1c;color:#fff;border:0;border-radius:6px;padding:5px 10px;font-size:14px}
+form{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:10px;margin:10px 0}
+label{display:block;font-size:13px;color:#8b949e;margin-top:6px}
+input,select{width:100%;box-sizing:border-box;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:8px;font-size:16px;margin-top:2px}
+.row{display:flex;gap:6px}.row>div{flex:1}
+button.go{width:100%;background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:12px;font-size:17px;font-weight:bold;margin-top:10px}
+button.danger{width:100%;background:#30363d;color:#f85149;border:1px solid #f85149;border-radius:8px;padding:10px;font-size:15px;margin-top:8px}
+#bright{width:100%}
+</style></head><body>
+<h1>ATLAS CONTROL</h1>
+<div id="status">Loading…</div>
+<div id="heats"></div>
+<form id="addform">
+<div class="row"><div><label>Round<input id="r" value="1"></label></div>
+<div><label>Heat<input id="h" value="1"></label></div>
+<div><label>Group<input id="g" value="A"></label></div></div>
+<label>Direction<select id="d"><option value="L">Left (←)</option><option value="R">Right (→)</option></select></label>
+<div class="row"><div><label>Track opens<input type="time" id="to" step="60"></label></div>
+<div><label>Track closes<input type="time" id="tc" step="60"></label></div>
+<div><label>Heat ends<input type="time" id="te" step="60"></label></div></div>
+<button class="go" type="button" onclick="addHeat()">ADD HEAT</button>
+</form>
+<label>Brightness <span id="bval"></span><input type="range" id="bright" min="10" max="100" step="5"></label>
+<button class="danger" onclick="clearAll()">CLEAR SCHEDULE</button>
+<script>
+const $=id=>document.getElementById(id);
+function fmt(t){if(!t)return'--';const d=new Date(t*1000);return d.toTimeString().slice(0,5);}
+async function sendCmd(o){await fetch('/api/cmd',{method:'POST',body:JSON.stringify(o)});loadStatus();}
+async function loadStatus(){
+try{
+const s=await(await fetch('/api/status')).json();
+const t=s.time?new Date(s.time*1000):null;
+const hm=t?t.toTimeString().slice(0,8):'--:--:--';
+$('status').textContent='Clock '+hm+' · '+(s.fix?'GPS fix':'no GPS')+' · '+s.schedule.length+' heats · brightness '+s.brightness+'%';
+$('bright').value=s.brightness;$('bval').textContent=s.brightness+'%';
+let html='<table><tr><th>Heat</th><th>Open</th><th>Close</th><th>Status</th><th></th></tr>';
+s.schedule.forEach(x=>{
+html+='<tr><td>RD'+x.round+' HT'+x.heat+' GP'+x.group+' '+(x.dir==='L'?'←':'→')+'</td><td>'+fmt(x.track_open)+'</td><td>'+fmt(x.track_close)+'</td><td>'+x.status+'</td><td><button class="del" onclick="del('+x.id+')">✕</button></td></tr>';
+});
+html+='</table>';$('heats').innerHTML=html;
+}catch(e){$('status').textContent='Offline — join the ATLAS2-CLOCK WiFi';}
+}
+function epochOf(t){if(!t)return 0;const d=new Date();const p=t.split(':');d.setHours(+p[0],+p[1],0,0);return Math.floor(d.getTime()/1000);}
+function addHeat(){
+sendCmd({type:'add_heat',round:$('r').value,heat:$('h').value,group:$('g').value,dir:$('d').value,
+track_open:epochOf($('to').value),track_close:epochOf($('tc').value),heat_end:epochOf($('te').value)});
+}
+function del(id){sendCmd({type:'delete_heat',id:id});}
+function clearAll(){if(confirm('Clear the whole schedule?'))sendCmd({type:'clear_schedule'});}
+$('bright').addEventListener('change',e=>sendCmd({type:'brightness',value:+e.target.value}));
+loadStatus();setInterval(loadStatus,5000);
+</script></body></html>)ATLAS";
+
+void handleWebRoot() {
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "text/html", WEB_PAGE);
+}
+
+void handleWebStatus() {
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "application/json", statusJson());
+}
+
+void handleWebCmd() {
+  String body = web.arg("plain");
+  body.trim();
+  if (body.length() == 0) { web.send(400, "text/plain", "empty"); return; }
+  if (body.indexOf("get_status") >= 0) {
+    web.send(200, "application/json", statusJson());
+    return;
+  }
+  handleLine(body, nullptr);
+  web.send(200, "application/json", statusJson());  // always reply with fresh state
 }
 
 // ---- Setup / loop -------------------------------------------------------
@@ -489,6 +592,7 @@ void loop() {
   // display while they keep arriving; otherwise the onboard engine renders
   // (or the WAITING FOR TIME screen until the clock is valid).
   ts.update();   // always feed the GPS parser
+  web.handleClient();   // phone control page (Phase C)
 
   bool legacyActive = (millis() - lastFrameMs < NO_SIGNAL_MS);
   if (!legacyActive) {
