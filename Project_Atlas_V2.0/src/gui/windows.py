@@ -319,13 +319,21 @@ class OperatorWindow(QMainWindow):
 
     def _on_row_selected(self, row, column):
         self._selected_heat_id = int(self.schedule_table.item(row, 0).text())
-        self.edit_round.setText(self.schedule_table.item(row, 1).text())
-        self.edit_heat_no.setText(self.schedule_table.item(row, 2).text())
-        self.edit_group.setText(self.schedule_table.item(row, 3).text())
-        self.edit_dir.setText(self.schedule_table.item(row, 4).text())
-        t_open = QDateTime.fromString(self.schedule_table.item(row, 5).text(), "HH:mm").time()
-        t_close = QDateTime.fromString(self.schedule_table.item(row, 6).text(), "HH:mm").time()
-        self.edit_open.setTime(t_open); self.edit_close.setTime(t_close)
+        # Load the form fields from the DATABASE row (not the table strings):
+        # the table only shows HH:mm and has no heat-end column, and parsing
+        # "HH:mm" back into a QTime proved fragile. The DB has the full epochs.
+        heats = self.engine.db.get_todays_schedule()
+        h = next((x for x in heats if x['id'] == self._selected_heat_id), None)
+        if not h:
+            return
+        self.edit_round.setText(h.get('round_number') or '')
+        self.edit_heat_no.setText(h.get('heat_number') or '')
+        self.edit_group.setText(h.get('group_letter') or '')
+        self.edit_dir.setText(h.get('thermalling_dir') or '')
+        def to_qtime(secs): return QDateTime.fromSecsSinceEpoch(int(secs)).time()
+        self.edit_open.setTime(to_qtime(h['track_open']))
+        self.edit_close.setTime(to_qtime(h['track_close']))
+        self.edit_end.setTime(to_qtime(h['heat_end']))
         self.save_btn.setText("UPDATE SELECTED HEAT"); self.delete_btn.setVisible(True)
 
     def _prep_new_heat(self):
@@ -342,9 +350,13 @@ class OperatorWindow(QMainWindow):
         t_open = to_unix(self.edit_open); t_close = to_unix(self.edit_close)
         if t_close <= t_open:
             QMessageBox.critical(self, "Validation Error", "Track Close must be after Track Open!"); return
+        was_update = self._selected_heat_id is not None
         config = HeatConfig(id=self._selected_heat_id, round_number=self.edit_round.text(), heat_number=self.edit_heat_no.text(), group_letter=self.edit_group.text(), thermalling_dir=self.edit_dir.text(), track_open=t_open, track_close=t_close, heat_end=to_unix(self.edit_end))
         self.engine.db.save_heat(config); self._update_schedule_table(); self._prep_new_heat()
         self._push_schedule()
+        QMessageBox.information(self, "Saved",
+            "Heat updated and pushed to the display." if was_update
+            else "Heat added and pushed to the display.")
 
     def _delete_selected(self):
         if self._selected_heat_id:
