@@ -372,11 +372,13 @@ void handleLine(const String& line, Print* out) {
 
 // ---- Phase C: phone control page (served by the ESP32 — no hosting) --------
 const char WEB_PAGE[] PROGMEM = R"ATLAS(<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Atlas">
-<title>Atlas Control</title>
+<title>Atlas Control v2</title>
 <style>
 body{background:#0d1117;color:#e6edf3;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;padding:12px;-webkit-text-size-adjust:100%}
 h1{font-size:22px;margin:4px 0 2px}
@@ -392,7 +394,7 @@ button.go{width:100%;background:#1f6feb;color:#fff;border:0;border-radius:8px;pa
 button.danger{width:100%;background:#30363d;color:#f85149;border:1px solid #f85149;border-radius:8px;padding:10px;font-size:15px;margin-top:8px}
 #bright{width:100%}
 </style></head><body>
-<h1>ATLAS CONTROL</h1>
+<h1>ATLAS CONTROL v2</h1>
 <div id="status">Loading…</div>
 <div id="heats"></div>
 <form id="addform">
