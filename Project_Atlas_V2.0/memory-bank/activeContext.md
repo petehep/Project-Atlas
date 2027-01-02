@@ -6,8 +6,10 @@
   shift on parts of the display; removing it restored normal display. Profiles
   P8 (16M CP1), P9 (20M), P10 (10M CP1) added for the retry; test screen now
   draws an alignment grid to pinpoint shifted regions.
-- Owner moved on to designing the case (CAD). Debug-to-resume later: remove
-  1000µF caps, reseat ribbons, retry GND bond + profile sweep (P0/P2/P8-P10).
+- Owner moved on to designing the case (CAD). Debug-to-resume later: **fit the
+  74HCT245 level shifter first (the likely root cause — 3.3V into 5V HC245s is
+  below spec)**, remove 1000µF caps, reseat ribbons, then retry GND bond +
+  profile sweep (P0/P2/P8-P10).
 - v0.7.2: shimmer tuning system live — 8+3 drive profiles (NVS + reboot +
   grid test screen), live `tune` (brightness/lat_blanking), sweep tool.
   Owner-judged sweep: **P7 (FM6126A register init) best**, set as default.

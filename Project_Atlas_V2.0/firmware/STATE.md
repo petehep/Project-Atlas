@@ -155,6 +155,12 @@ without a reboot: `{"type":"tune","brightness":N}` and
   P8 (16M CP1 FM6126A), P9 (20M FM6126A), P10 (10M CP1 FM6126A). The test
   screen now draws an alignment grid (16px lines, bright seam lines, corner
   dots) to pinpoint shifted regions.
+- **Root-cause lead (2/1/2027): the 74HCT245 level shifter is NOT yet fitted.**
+  The panels' onboard buffers are 74HC245 @ 5V (VIH ≈ 3.5V) but the ESP32
+  drives them with 3.3V — below spec, near-zero noise margin. Owner will fit
+  the 74HCT245 board next (ATLAS2-PLAN-001 §9 / techContext). After fitting:
+  re-run the profile sweep — the winner may move (P9/20M and the GND-bond
+  retry may now behave), and the shimmer should be largely gone.
 - **Remaining shimmer is expected to be physical**: the 1000µF electrolytics
   added 1/1 made it worse (lead inductance / anti-resonance) — remove them or
   keep only the 100nF; run a thick short GND from the ESP32 GND to the 5V PSU
