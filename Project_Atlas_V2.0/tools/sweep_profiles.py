@@ -59,7 +59,7 @@ def drain(fd, seconds):
 
 def main():
     ap = argparse.ArgumentParser(description="Sweep Atlas V2.0 drive profiles")
-    ap.add_argument("--profiles", default="0,1,2,3,4,5,6,7")
+    ap.add_argument("--profiles", default="0,1,2,3,4,5,6,7,8,9,10")
     ap.add_argument("--hold", type=float, default=12.0,
                     help="seconds to judge each profile's test screen")
     args = ap.parse_args()

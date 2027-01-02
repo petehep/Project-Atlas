@@ -1,12 +1,16 @@
 # Active Context — ATLAS V2.0
 
-## Current status (updated 2027-01-01)
-- **v0.7.2:** shimmer tuning system live — 8 driver profiles (NVS + reboot +
-  JUDGE SHIMMER test screen), live `tune` (brightness/lat_blanking), sweep tool.
-  Owner-judged sweep: **P7 (FM6126A register init) best**, set as default +
-  NVS. Shimmer reduced, not gone — **physical fixes pending** (owner will:
-  remove 1000µF panel caps that made it worse, tie ESP32 GND to 5V PSU GND,
-  check 5.0-5.1V at panel under load). Re-sweep after physical changes.
+## Current status (updated 2027-01-02)
+- **System restored to usable state: P7 (FM6126A), normal mode, heat ACTIVE.**
+- **GND-bond experiment PARKED:** thick ESP32↔PSU GND wire caused horizontal
+  shift on parts of the display; removing it restored normal display. Profiles
+  P8 (16M CP1), P9 (20M), P10 (10M CP1) added for the retry; test screen now
+  draws an alignment grid to pinpoint shifted regions.
+- Owner moved on to designing the case (CAD). Debug-to-resume later: remove
+  1000µF caps, reseat ribbons, retry GND bond + profile sweep (P0/P2/P8-P10).
+- v0.7.2: shimmer tuning system live — 8+3 drive profiles (NVS + reboot +
+  grid test screen), live `tune` (brightness/lat_blanking), sweep tool.
+  Owner-judged sweep: **P7 (FM6126A register init) best**, set as default.
 - **v0.7.1 (bugfix):** phone webapp heats stopped showing after a power cycle —
   root cause: the ESP32 clock died at reboot (no GPS yet; `set_time` was
   RAM-only) and the onboard engine gates rendering on a valid clock.

@@ -103,6 +103,10 @@ static const DriveProfile PROFILES[] = {
     { "P5 10M R50 CP0 LAT8",         HUB75_I2S_CFG::HZ_10M, false, 50, 8,  HUB75_I2S_CFG::FM6124  },  // slower clock (stable, historically more shimmer)
     { "P6 8M R50 CP0 LAT8",          HUB75_I2S_CFG::HZ_8M,  false, 50, 8,  HUB75_I2S_CFG::FM6124  },  // slowest clock
     { "P7 16M R50 CP0 FM6126A",      HUB75_I2S_CFG::HZ_15M, false, 50, 8,  HUB75_I2S_CFG::FM6126A },  // FM6126A register init variant
+    // Added 2027-01-02 after the ESP32↔PSU GND bond changed the signal edges:
+    { "P8 16M R50 CP1 FM6126A",      HUB75_I2S_CFG::HZ_15M, true,  50, 8,  HUB75_I2S_CFG::FM6126A },  // inverted phase + winner driver
+    { "P9 20M R50 CP0 FM6126A",      HUB75_I2S_CFG::HZ_20M, false, 50, 8,  HUB75_I2S_CFG::FM6126A },  // faster clock — retest with better grounding
+    { "P10 10M R50 CP1 FM6126A",     HUB75_I2S_CFG::HZ_10M, true,  50, 8,  HUB75_I2S_CFG::FM6126A },  // slow clock + inverted phase
 };
 #define PROFILE_COUNT (sizeof(PROFILES) / sizeof(PROFILES[0]))
 
@@ -209,12 +213,24 @@ void renderNoSignal() {
 
 // Static judging screen shown in test mode (profile tests / live tuning) so
 // shimmer can be evaluated on a stable image. The onboard engine is paused.
+// Since 2/1/2027 it also draws an alignment grid: vertical lines every 16 px,
+// bright lines at the panel seams (x=64, y=32) and corner dots — a shifted
+// panel/half shows as a broken or offset line at the seams.
 void renderTestScreen(const char* name) {
   if (!gfx) return;
   gfx->fillScreen(0);
-  drawTextCentered3x5(4,  "PROFILE TEST", gfx->color565(128, 128, 128), 2);
-  drawTextCentered3x5(20, name, gfx->color565(0, 255, 255), 1);
-  drawTextCentered3x5(40, "JUDGE SHIMMER", gfx->color565(255, 255, 0), 1);
+  uint16_t w  = gfx->color565(80, 80, 80);
+  uint16_t seam = gfx->color565(0, 120, 255);
+  for (int x = 0; x < DISP_W; x += 16) gfx->fillRect(x, 0, 1, DISP_H, w);      // vertical grid
+  for (int y = 0; y < DISP_H; y += 8)  gfx->fillRect(0, y, DISP_W, 1, w);      // horizontal grid
+  gfx->fillRect(64, 0, 1, DISP_H, seam);   // vertical panel seam
+  gfx->fillRect(0, 32, DISP_W, 1, seam);   // horizontal panel seam
+  gfx->fillRect(0, 0, 2, 2, gfx->color565(0, 255, 255));                       // TL dot
+  gfx->fillRect(DISP_W - 2, 0, 2, 2, gfx->color565(255, 255, 0));              // TR dot
+  gfx->fillRect(0, DISP_H - 2, 2, 2, gfx->color565(255, 0, 255));              // BL dot
+  gfx->fillRect(DISP_W - 2, DISP_H - 2, 2, 2, gfx->color565(255, 128, 0));     // BR dot
+  gfx->fillRect(0, 0, (int)strlen(name) * 4 + 4, 7, 0);                        // name box
+  drawText3x5(2, 1, name, gfx->color565(0, 255, 255), 1);
   gfx->flipDMABuffer();
 }
 

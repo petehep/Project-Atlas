@@ -140,9 +140,21 @@ without a reboot: `{"type":"tune","brightness":N}` and
 | P5 | 10M, R50, CP0, LAT8, FM6124 | slower clock |
 | P6 | 8M, R50, CP0, LAT8, FM6124 | slowest clock |
 | P7 | 16M, R50, CP0, LAT8, **FM6126A** | **WINNER (owner-judged sweep 1/1/2027)** |
+| P8 | 16M, R50, **CP1**, LAT8, FM6126A | inverted phase + winner driver (added after GND bond 2/1) |
+| P9 | **20M**, R50, CP0, LAT8, FM6126A | faster clock — retest now the grounding is better |
+| P10 | 10M, R50, **CP1**, LAT8, FM6126A | slow clock + inverted phase |
 
 - **Winner: P7 (FM6126A register init)** — shimmer reduced but not eliminated;
   now the sketch default and stored in NVS on this board.
+- **GND-bond experiment (2/1/2027, PARKED):** a thick ESP32 GND → 5V PSU GND
+  bond caused parts of the display to shift horizontally (unreadable) — the
+  changed return path moved the signal edges; CP1 (P8) helped some regions but
+  not all. **Removing the bond restored normal display.** When retried: remove
+  the 1000µF panel caps first, reseat ribbons, route the bond away from the
+  HUB75 ribbon, then re-judge P0/P2/P8–P10. New profiles for that day:
+  P8 (16M CP1 FM6126A), P9 (20M FM6126A), P10 (10M CP1 FM6126A). The test
+  screen now draws an alignment grid (16px lines, bright seam lines, corner
+  dots) to pinpoint shifted regions.
 - **Remaining shimmer is expected to be physical**: the 1000µF electrolytics
   added 1/1 made it worse (lead inductance / anti-resonance) — remove them or
   keep only the 100nF; run a thick short GND from the ESP32 GND to the 5V PSU
