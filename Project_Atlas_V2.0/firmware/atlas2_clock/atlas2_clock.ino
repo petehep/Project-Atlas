@@ -563,7 +563,8 @@ void setup() {
 
   // ---- Driver profile (shimmer hunt — set_profile N reboots into it) ----
   prefs.begin("atlas2", false);      // moved up: profile + seed + tz + brightness
-  profileN = prefs.getUChar("profile", 0);
+  profileN = prefs.getUChar("profile", 7);   // default 7 = FM6126A variant — winner of
+                                             // the 2027-01-01 shimmer sweep (owner-judged)
   if (profileN >= PROFILE_COUNT) profileN = 0;
   testMode = prefs.getBool("testmode", false);
   const DriveProfile& P = PROFILES[profileN];

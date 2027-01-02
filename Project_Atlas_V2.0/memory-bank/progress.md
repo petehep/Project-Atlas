@@ -1,6 +1,6 @@
 # Progress — ATLAS V2.0
 
-## Current version: v0.7.1 (clock survives power cycles, 2027-01-01)
+## Current version: v0.7.2 (drive-profile tuning system, 2027-01-01)
 
 ## Version history
 | Version | Milestone |
@@ -14,6 +14,7 @@
 | v0.6.0 | Link hardened (TCP listener watchdog, channel 6, setSleep off); NO-SIGNAL wraparound fix; debug trace; full-screen layout; **USB installer** + **customer manual (PDF)** |
 | v0.7.0 | **Smart display**: onboard engine + GPS time service + schedule persistence + protocol v2 (Phase A); console push-mode + ESP32 status (Phase B); **phone control page served by the ESP32** — no hosting/app store — verified on the bench (Phase C Route A) |
 | v0.7.1 | **Bugfix**: after a power cycle the clock was dead (no GPS yet; `set_time` was RAM-only) so added heats never rendered. NVS clock seed (saved every 10 s + on `set_time`), brightness persisted, boot false-"NO SIGNAL" removed, phone webapp **SET CLOCK FROM PHONE** button. Flashed + verified (engine re-activates heats; clock survives simulated power cycle; HTTP phone path tested) |
+| v0.7.2 | **Shimmer tuning**: 8 driver profiles (`set_profile` NVS+reboot, static JUDGE SHIMMER test screen), live `tune` knobs (brightness, latch blanking), `tools/sweep_profiles.py`. Owner-judged sweep: **P7 (FM6126A) wins**; caps at panel inputs made shimmer worse → physical fixes next (remove electrolytics, ESP32↔PSU GND bond, 5.0-5.1V trim) |
 
 ## What works today
 - Display runs standalone from its onboard schedule (no PC needed).

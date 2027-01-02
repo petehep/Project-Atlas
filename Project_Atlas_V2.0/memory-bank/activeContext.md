@@ -1,6 +1,12 @@
 # Active Context — ATLAS V2.0
 
 ## Current status (updated 2027-01-01)
+- **v0.7.2:** shimmer tuning system live — 8 driver profiles (NVS + reboot +
+  JUDGE SHIMMER test screen), live `tune` (brightness/lat_blanking), sweep tool.
+  Owner-judged sweep: **P7 (FM6126A register init) best**, set as default +
+  NVS. Shimmer reduced, not gone — **physical fixes pending** (owner will:
+  remove 1000µF panel caps that made it worse, tie ESP32 GND to 5V PSU GND,
+  check 5.0-5.1V at panel under load). Re-sweep after physical changes.
 - **v0.7.1 (bugfix):** phone webapp heats stopped showing after a power cycle —
   root cause: the ESP32 clock died at reboot (no GPS yet; `set_time` was
   RAM-only) and the onboard engine gates rendering on a valid clock.

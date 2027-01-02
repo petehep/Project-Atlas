@@ -65,6 +65,10 @@ per line. Unknown types are ignored (never crash).
 | `brightness` | `{"type":"brightness","value":0-100}` (persisted in NVS since 1/1/2027) |
 | `set_tz_offset` | `{"type":"set_tz_offset","seconds":3600}` (persisted) |
 | `set_time` | `{"type":"set_time","epoch":<n>}` — manual fallback when no GPS; persisted as the NVS clock seed (see below) |
+| `tune` | `{"type":"tune","brightness":N}` and/or `{"type":"tune","lat_blanking":N}` — live driver tweaks, no reboot |
+| `set_profile` | `{"type":"set_profile","n":0-7}` — save drive profile to NVS + reboot into its test screen (see STATE.md §10) |
+| `test_mode` | `{"type":"test_mode"}` — static PROFILE TEST judging screen, onboard engine paused (RAM only) |
+| `test_end` | `{"type":"test_end"}` — exit test mode, resume normal rendering |
 
 Heat object shape (v2):
 `{"id":1,"round":"1","heat":"3","group":"A","dir":"L","track_open":<epoch>,"track_close":<epoch>,"heat_end":<epoch>,"status":"READY"}`.

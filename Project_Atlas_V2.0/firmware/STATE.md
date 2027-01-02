@@ -120,6 +120,37 @@ Stage history: 1 panel = clean, 2 panels = "perfect", 4 panels = shimmer.
 - Layout (31/12): time scale-3 top, heat/label scale-2 middle, timer scale-4
   bottom; status band removed.
 
+## 10. Driver profile system (1/1/2027 — shimmer sweep)
+
+The HUB75 driver settings that are baked in at `begin()` (i2sspeed, clkphase,
+min_refresh_rate, driver, latch blanking preset) are now **profiles** in the
+sketch: `{"type":"set_profile","n":0-7}` saves the choice to NVS and reboots.
+Each profile boot in test mode shows a static **PROFILE TEST / JUDGE SHIMMER**
+screen (engine paused); `{"type":"test_end"}` returns to normal. Live knobs
+without a reboot: `{"type":"tune","brightness":N}` and
+`{"type":"tune","lat_blanking":N}` (blanking applies on the next redraw).
+
+| Profile | Settings | Notes |
+|---|---|---|
+| P0 | 16M, R50, CP0, LAT8, FM6124 | 30/12 known-best |
+| P1 | 16M, R100, CP0, LAT8, FM6124 | higher refresh, fewer colour bits |
+| P2 | 16M, R50, **CP1**, LAT8, FM6124 | inverted clock phase |
+| P3 | 16M, R50, CP0, **LAT16**, FM6124 | longer latch blanking |
+| P4 | 16M, R50, CP0, LAT8, SHIFTREG | no register init |
+| P5 | 10M, R50, CP0, LAT8, FM6124 | slower clock |
+| P6 | 8M, R50, CP0, LAT8, FM6124 | slowest clock |
+| P7 | 16M, R50, CP0, LAT8, **FM6126A** | **WINNER (owner-judged sweep 1/1/2027)** |
+
+- **Winner: P7 (FM6126A register init)** — shimmer reduced but not eliminated;
+  now the sketch default and stored in NVS on this board.
+- **Remaining shimmer is expected to be physical**: the 1000µF electrolytics
+  added 1/1 made it worse (lead inductance / anti-resonance) — remove them or
+  keep only the 100nF; run a thick short GND from the ESP32 GND to the 5V PSU
+  GND; check 5.0–5.1V at a panel under full white.
+- Re-run the sweep (`tools/sweep_profiles.py`) after any physical change — the
+  winner may move (e.g. P0/P2 could overtake P7 once grounding is fixed).
+- Sweep tool: `python3 tools/sweep_profiles.py --hold 18`.
+
 ## 7. Flashing procedure (board on USB)
 
 ```
