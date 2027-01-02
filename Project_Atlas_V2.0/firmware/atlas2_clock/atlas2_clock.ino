@@ -82,6 +82,33 @@ bool       waitScreenShown = false;
 
 WebServer web(80);   // Phone control page (Phase C, ATLAS2-PLAN-002 §8 Route A)
 
+// ---- Driver tuning (shimmer hunt, 2027-01-01) ------------------------------
+// i2sspeed / clkphase / min_refresh / driver are baked in at begin(), so each
+// profile needs a reboot ({"type":"set_profile","n":N} + ESP.restart).
+// Live knobs (brightness, latch blanking) are adjustable via "tune" — no reboot.
+struct DriveProfile {
+    const char* name;
+    HUB75_I2S_CFG::clk_speed i2s;
+    bool         clkphase;
+    uint16_t     minRefresh;
+    uint8_t      latBlanking;
+    HUB75_I2S_CFG::shift_driver drv;
+};
+static const DriveProfile PROFILES[] = {
+    { "P0 16M R50 CP0 LAT8 FM6124",  HUB75_I2S_CFG::HZ_15M, false, 50,  8,  HUB75_I2S_CFG::FM6124  },  // 30/12 known-best
+    { "P1 16M R100 CP0 LAT8",        HUB75_I2S_CFG::HZ_15M, false, 100, 8,  HUB75_I2S_CFG::FM6124  },  // higher refresh, fewer colour bits
+    { "P2 16M R50 CP1 LAT8",         HUB75_I2S_CFG::HZ_15M, true,  50, 8,  HUB75_I2S_CFG::FM6124  },  // sample on the other clock edge
+    { "P3 16M R50 CP0 LAT16",        HUB75_I2S_CFG::HZ_15M, false, 50, 16, HUB75_I2S_CFG::FM6124  },  // longer latch blanking
+    { "P4 16M R50 CP0 SHIFT",        HUB75_I2S_CFG::HZ_15M, false, 50, 8,  HUB75_I2S_CFG::SHIFTREG },  // no FM6124 register init
+    { "P5 10M R50 CP0 LAT8",         HUB75_I2S_CFG::HZ_10M, false, 50, 8,  HUB75_I2S_CFG::FM6124  },  // slower clock (stable, historically more shimmer)
+    { "P6 8M R50 CP0 LAT8",          HUB75_I2S_CFG::HZ_8M,  false, 50, 8,  HUB75_I2S_CFG::FM6124  },  // slowest clock
+    { "P7 16M R50 CP0 FM6126A",      HUB75_I2S_CFG::HZ_15M, false, 50, 8,  HUB75_I2S_CFG::FM6126A },  // FM6126A register init variant
+};
+#define PROFILE_COUNT (sizeof(PROFILES) / sizeof(PROFILES[0]))
+
+uint8_t profileN = 0;    // active drive profile (NVS: "profile")
+bool    testMode = false;  // static judging screen shown, onboard engine paused
+
 // ---- Colour helper ------------------------------------------------------
 // ---- Debug trace (enabled via serial commands dbg1/dbg0) ------------------
 bool dbgTrace = false;
@@ -177,6 +204,17 @@ void renderNoSignal() {
   gfx->fillScreen(0);
   drawTextCentered3x5(0,  "--:--:--",  gfx->color565(0, 255, 255), 3);
   drawTextCentered3x5(24, "NO SIGNAL", gfx->color565(255, 0, 0), 3);
+  gfx->flipDMABuffer();
+}
+
+// Static judging screen shown in test mode (profile tests / live tuning) so
+// shimmer can be evaluated on a stable image. The onboard engine is paused.
+void renderTestScreen(const char* name) {
+  if (!gfx) return;
+  gfx->fillScreen(0);
+  drawTextCentered3x5(4,  "PROFILE TEST", gfx->color565(128, 128, 128), 2);
+  drawTextCentered3x5(20, name, gfx->color565(0, 255, 255), 1);
+  drawTextCentered3x5(40, "JUDGE SHIMMER", gfx->color565(255, 255, 0), 1);
   gfx->flipDMABuffer();
 }
 
@@ -302,6 +340,50 @@ void cmdSetTime(JsonDocument& doc) {
   prefs.putLong64("last_epoch", ts.now());   // survive power cycle
 }
 
+// ---- Tuning commands (shimmer hunt) ----------------------------------------
+void cmdTestMode(JsonDocument& doc) {
+  testMode = true;   // RAM only — a reboot clears it
+  renderTestScreen(PROFILES[profileN].name);
+}
+
+void cmdTestEnd(Print* out) {
+  testMode = false;
+  prefs.putBool("testmode", false);
+  waitScreenShown = false;   // force a fresh render on the next tick
+  if (out) out->println(statusJson());
+}
+
+void cmdSetProfile(JsonDocument& doc) {
+  uint8_t n = (uint8_t)constrain((int)(doc["n"] | 0), 0, (int)(PROFILE_COUNT - 1));
+  prefs.putUChar("profile", n);
+  prefs.putBool("testmode", true);   // boot into the static judging screen
+  Serial.printf("[PROFILE] switching to %u (%s) — rebooting...\n", n, PROFILES[n].name);
+  Serial.flush();
+  delay(100);
+  ESP.restart();
+}
+
+void cmdTune(JsonDocument& doc, Print* out) {
+  bool changed = false;
+  if (doc.containsKey("brightness")) {
+    int v = doc["brightness"] | 100;
+    brightnessPct = constrain(v, 0, 100);
+    if (dma) dma->setBrightness8(constrain(map(brightnessPct, 0, 100, 0, 255), 0, 255));
+    prefs.putUChar("bright", brightnessPct);
+    changed = true;
+  }
+  if (doc.containsKey("lat_blanking")) {
+    uint8_t v = (uint8_t)constrain((int)(doc["lat_blanking"] | 8), 1, 32);
+    if (dma) dma->setLatBlanking(v);   // takes effect on the next row redraw
+    changed = true;
+  }
+  if (changed) {
+    if (testMode) renderTestScreen(PROFILES[profileN].name);
+    else if (gfx) render();
+  }
+  if (out) out->println(statusJson());
+}
+
 // ---- Phase A: onboard render ----------------------------------------------
 void renderOnboard() {
   st.valid = true;
@@ -340,6 +422,12 @@ void handleLine(const String& line, Print* out) {
   if (strcmp(type, "brightness") == 0)     return cmdBrightness(doc);
   if (strcmp(type, "set_tz_offset") == 0)  return cmdTzOffset(doc);
   if (strcmp(type, "set_time") == 0)       return cmdSetTime(doc);
+
+  // ---- Tuning (shimmer hunt) ----
+  if (strcmp(type, "tune") == 0)         return cmdTune(doc, out);
+  if (strcmp(type, "test_mode") == 0)    return cmdTestMode(doc);
+  if (strcmp(type, "test_end") == 0)     return cmdTestEnd(out);
+  if (strcmp(type, "set_profile") == 0)  return cmdSetProfile(doc);
 
   if (strcmp(type, "frame") == 0) {
     st.valid = true;
@@ -473,19 +561,26 @@ void setup() {
   // gives us a diagnosable "is the board alive?" signal without a monitor.
   startAP();
 
+  // ---- Driver profile (shimmer hunt — set_profile N reboots into it) ----
+  prefs.begin("atlas2", false);      // moved up: profile + seed + tz + brightness
+  profileN = prefs.getUChar("profile", 0);
+  if (profileN >= PROFILE_COUNT) profileN = 0;
+  testMode = prefs.getBool("testmode", false);
+  const DriveProfile& P = PROFILES[profileN];
+  Serial.printf("[PROFILE] %u/%u %s%s\n", profileN, (unsigned)(PROFILE_COUNT - 1),
+                P.name, testMode ? " (test mode)" : "");
+
   auto mxconfig = VirtualDisplay::makeDMAConfig(
       PANEL_RES_X, PANEL_RES_Y, PANEL_ROWS, PANEL_COLS);
-  mxconfig.double_buff = true;   // match About Time (double buffering)
-  mxconfig.clkphase = false;
-  mxconfig.i2sspeed = HUB75_I2S_CFG::HZ_15M;      // 16 MHz actual: quality/stability compromise.
-                                                  // 20M (22.8MHz) is too fast for the 4-panel chain
-                                                  // -> bottom panels shifted/smeared. 10M = stable
-                                                  // but more shimmer. See STATE.md §5.
-  mxconfig.min_refresh_rate = 50;                 // allow trans=2 -> 6 effective colour bits
-                                                  // @ ~83 Hz (matches the "perfect" 2-panel stage)
-  mxconfig.driver = HUB75_I2S_CFG::FM6124;        // FM6124 register init (REG1/REG2) to
-                                                  // reduce pre-charge ghosting on pixels
-                                                  // adjacent to lit ones (6124EJ chips)
+  mxconfig.double_buff = true;        // match About Time (double buffering)
+  mxconfig.clkphase = P.clkphase;
+  mxconfig.i2sspeed = P.i2s;          // HZ_15M = 16 MHz: quality/stability compromise.
+                                      // 20M too fast for the 4-panel chain (bottom panels
+                                      // shifted/smeared). 10M = stable but more shimmer.
+  mxconfig.min_refresh_rate = P.minRefresh;   // trans=2 -> ~6 colour bits @ ~83 Hz
+  mxconfig.latch_blanking = P.latBlanking;
+  mxconfig.driver = P.drv;            // FM6124 register init (REG1/REG2) reduces
+                                      // pre-charge ghosting on 6124EJ chips
   mxconfig.gpio.d = 10;  // D = GPIO10 (HUB75 pin 12), same as About Time. Wiring confirmed 30/12.
 
   Serial.println("[INFO] HUB75 init...");
@@ -500,8 +595,7 @@ void setup() {
 
   // ---- Phase A: GPS time + schedule storage ----
   ts.begin(GPS_RX_PIN, GPS_TX_PIN);
-  prefs.begin("atlas2", false);
-  tzOffsetSecs = prefs.getInt("tz", 0);
+  tzOffsetSecs = prefs.getInt("tz", 0);   // prefs.begin() already done above
   ts.setTzOffset(tzOffsetSecs);
   brightnessPct = prefs.getUChar("bright", 100);
   dma->setBrightness8(constrain(map(brightnessPct, 0, 100, 0, 255), 0, 255));
@@ -534,7 +628,10 @@ void setup() {
                 DISP_W - 1, DISP_H - 1, cBR.x, cBR.y);
 
   selfTest();
-  if (gfx) renderNoSignal();  // idle screen until the first frame arrives
+  if (gfx) {
+    if (testMode) renderTestScreen(PROFILES[profileN].name);
+    else renderNoSignal();  // idle screen until the first frame arrives
+  }
   Serial.println("[OK] self-test done");
 }
 
@@ -553,6 +650,9 @@ void loop() {
     line.trim();
     if (line.length() == 0) continue;
     if (line == "?") {
+      Serial.printf("[PROFILE] %u/%u %s testmode=%d\n", profileN,
+                    (unsigned)(PROFILE_COUNT - 1), PROFILES[profileN].name,
+                    (int)testMode);
       auto cTL = gfx->getCoords(0, 0);
       auto cTR = gfx->getCoords(DISP_W - 1, 0);
       auto cBL = gfx->getCoords(0, DISP_H - 1);
@@ -560,11 +660,12 @@ void loop() {
       Serial.printf("[MAP] TL(0,0)->(%d,%d)  TR(%d,0)->(%d,%d)  BL(0,%d)->(%d,%d)  BR(%d,%d)->(%d,%d)\n",
                     cTL.x, cTL.y, DISP_W - 1, cTR.x, cTR.y, DISP_H - 1, cBL.x, cBL.y,
                     DISP_W - 1, DISP_H - 1, cBR.x, cBR.y);
-      Serial.printf("[STAT] clk=%u depth=%u trans=%d refresh=%dHz\n",
+      Serial.printf("[STAT] clk=%u depth=%u trans=%d refresh=%dHz latblk=%u\n",
                     (unsigned)dma->getCfg().i2sspeed,
                     dma->getCfg().getPixelColorDepthBits(),
                     dma->get_lsbMsbTransitionBit(),
-                    dma->calculated_refresh_rate);
+                    dma->calculated_refresh_rate,
+                    (unsigned)dma->getCfg().latch_blanking);
       Serial.printf("[TIME] valid=%d fix=%d epoch=%lld tz=%d heats=%u brightness=%u\n",
                     (int)ts.hasTime(), (int)ts.hasFix(), (long long)ts.now(),
                     (int)tzOffsetSecs, (unsigned)sched.count(),
@@ -621,7 +722,7 @@ void loop() {
   }
 
   bool legacyActive = haveFrame && (millis() - lastFrameMs < NO_SIGNAL_MS);
-  if (!legacyActive) {
+  if (!testMode && !legacyActive) {
     if (millis() - lastTickMs >= 1000) {
       lastTickMs += 1000;
       if (ts.hasTime()) {
